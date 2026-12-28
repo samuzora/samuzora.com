@@ -37,15 +37,14 @@ The dust has settled since we won the epic battle against PALINDROME one year ag
 
 Peace returned to cyberspace, but it was short-lived. Two months ago, screens
 turned deathly blue, and the base went dark. When power returned, a mysterious
-entity glitched to life on our monitors. No one knows where it came from or
-what it plans to do.
+entity glitched to life on our monitors. No one knows where it came from or what
+it plans to do.
 
 Amidst the clandestine realm of cyber warfare, intelligence sources have
 uncovered the presence of a formidable adversary, Vivoxanderith—a digital
-specter whose footprint spans the darkest corners of the internet. As a
-skilled cyber operative, you are entrusted with the critical mission of
-investigating this elusive figure and their network to end their reign of
-disruption.
+specter whose footprint spans the darkest corners of the internet. As a skilled
+cyber operative, you are entrusted with the critical mission of investigating
+this elusive figure and their network to end their reign of disruption.
 
 Recent breakthroughs have unveiled Vivoxanderith's online persona: vi_vox223.
 This revelation marks a pivotal advancement in our pursuit, offering a
@@ -56,13 +55,12 @@ activities and connections within the cyber underworld. Identifying and
 tracking Vivoxanderith brings us one crucial step closer to uncovering the
 source of the attack and restoring stability to our systems. It is up to you,
 agent!
-
 </Challenge>
 
 Searching for the mysterious `vi_vox223` using
-[Sherlock](https://github.com/sherlock-project/sherlock), we see an
-[Instagram profile](https://www.instagram.com/vi_vox223/) with the same name.
-Under his stories, this elusive figure has created a Discord bot with ID
+[Sherlock](https://github.com/sherlock-project/sherlock), we see an [Instagram
+profile](https://www.instagram.com/vi_vox223/) with the same name. Under his
+stories, this elusive figure has created a Discord bot with ID
 1284197383864979486. We have the exclusive opportunity to grace our server with
 the bot's presence using this link:
 
@@ -150,7 +148,7 @@ gm convert "input" -comment "$(cat /**/flag*.txt)" "output"
 ```
 
 Uploading any image and entering this command, then downloading the image and
-running `strings{:bash}` on it, will give us the flag.
+running `strings` on it, will give us the flag.
 
 # Digging Up History (Level 03)
 
@@ -1196,7 +1194,7 @@ Tianming's brain to the First Trisolaran Fleet)
 
 However, when we enter in the 2 inputs, in the logs, we see that we need to
 patch the binary to bypass certain checks. In Frida, we can hook onto
-`System.load{:java}`, just before the native library is deleted, so we can extract it
+`System.load`, just before the native library is deleted, so we can extract it
 from the device's filesystem and reverse/patch it.
 
 ```js
@@ -1737,14 +1735,14 @@ static bool free_note() {
 }
 ```
 
-`notes[idx]{:cpp}` and `notes[idx]->contents{:cpp}` still hold references to the
+`notes[idx]` and `notes[idx]->contents` still hold references to the
 freed chunks, which is our easy UAF. Recalling the FIFO behaviour of the
 allocator, we will need to repeatedly fuzz (allocate) a large number of chunks
 until we manage to overwrite a previously-freed chunk that we still have a
 reference to.
 
 Before we fuzz the chunks, we want to see what we wish to do with this
-primitive. Below are the fields of a `struct note{:cpp}` (size 0x20):
+primitive. Below are the fields of a `struct note` (size 0x20):
 
 ```cpp
 struct note {
@@ -1754,15 +1752,15 @@ struct note {
 };
 ```
 
-Wait, if we allocate a `contents{:cpp}` chunk onto a previously freed `struct
-note{:cpp}`, we can actually overwrite a function pointer already - how
-tantalizing! Besides that, we can also manipulate `note->size{:cpp}`, which will
+Wait, if we allocate a `contents` chunk onto a previously freed `struct
+note`, we can actually overwrite a function pointer already - how
+tantalizing! Besides that, we can also manipulate `note->size`, which will
 allow us to get some necessary leaks. Lastly, we can also overwrite
-`*contents{:cpp}` to get arbitrary read and write. This UAF primitive really
+`*contents` to get arbitrary read and write. This UAF primitive really
 allows us to do anything within the sandbox!
 
-In order to guarantee that a `contents{:cpp}` chunk falls into a `struct
-note{:cpp}`, we do a simple heap feng shui to offset `struct note{:cpp}` in the
+In order to guarantee that a `contents` chunk falls into a `struct
+note`, we do a simple heap feng shui to offset `struct note` in the
 0x20 slab by 1 allocation.
 
 ```python title="solve.py"
@@ -1784,8 +1782,8 @@ payload = flat(
 edit_note(3, payload)
 ```
 
-After fuzzing, we find that on the 255th allocation, the `contents{:cpp}` of
-`notes[3]{:cpp}` will lie on the `struct note{:cpp}` chunk of `notes[0]{:cpp}`.
+After fuzzing, we find that on the 255th allocation, the `contents` of
+`notes[3]` will lie on the `struct note` chunk of `notes[0]`.
 We can then set the size to a really large value. We can see that this works in
 gdb:
 
@@ -1808,8 +1806,8 @@ pwndbg> tel 0x7efc40010ac0
 07:0038│  0x7efc40010af8 ◂— 0
 ```
 
-`notes[0]{:cpp}` was supposed to be of size 0x20, but has now been edited to
-size 0x100 by editing `notes[3]{:cpp}`.
+`notes[0]` was supposed to be of size 0x20, but has now been edited to
+size 0x100 by editing `notes[3]`.
 
 ## Leaking the sandbox
 
@@ -1835,7 +1833,7 @@ pwndbg> x/32gx 0x7efc40010aa0
 0x7efc40010b90: 0x00007efc40010ba0      0x0000000000000000
 ```
 
-At `0x7efc40010ac8`, we can leak the address of `print_note{:cpp}` and thus the
+At `0x7efc40010ac8`, we can leak the address of `print_note` and thus the
 base address of `sandboxedlib.so`, and at `0x7efc40010ad0`, we can leak the base
 address of the 0x20 slab, acting as a heap leak (sorta).
 
@@ -1851,7 +1849,7 @@ exactly the endgame.
 ---
 
 Below is a snippet of `sandboxedlib.so`'s GOT. It's a lot of values, but 2
-values that stand out are `free{:cpp}` and `malloc{:cpp}`. Why are their values
+values that stand out are `free` and `malloc`. Why are their values
 not in libc region?
 
 ```txt {25,36}
@@ -1902,7 +1900,7 @@ calls within the sandbox context. Not that leaking the libc is entirely useless,
 but I chose to leak `library_runner` instead, because being part of Verona's
 codebase, it should have quite a few interesting and useful gadgets, for our ROP
 chain later on, that regular libc wouldn't have. We can leak it by simply
-re-using our UAF over `note[0]{:cpp}`, pointing `*content{:cpp}` to
+re-using our UAF over `note[0]`, pointing `*content` to
 `malloc@got[plt]` and reading the note.
 
 ```python title="solve.py"
@@ -1929,7 +1927,7 @@ print(hex(library_runner.address))
 ## ROP in sandbox
 
 > Actually, when making this writeup, I realized that an easier method would
-> have been to pivot our stack onto `notes[0]{:cpp}` by using the address of the
+> have been to pivot our stack onto `notes[0]` by using the address of the
 > note already stored in `rdi`, and afterwards to just construct our ROP chain
 > on the note instead... anyway, I was lucky and managed to do the below too
 
@@ -2003,7 +2001,7 @@ above were actually quite a common pattern within the repo. This led me to
 believe that the implementation somehow interacts in a really obscure way with
 the sandbox.
 
-After reading a bit more, I found this description of `PageMapUpdates{:cpp}`:
+After reading a bit more, I found this description of `PageMapUpdates`:
 
 ```cpp title="include/process_sandbox/sandbox_fd_numbers.h"
 /**
@@ -2054,8 +2052,8 @@ exploit easier to implement.
                auto [g, m] = s->get_memory();
 ```
 
-As we can see in the diff above, the `is_metaentry_valid{:cpp}` check has been
-removed. Below is the implementation for `AllocChunk{:cpp}` after the diff:
+As we can see in the diff above, the `is_metaentry_valid` check has been
+removed. Below is the implementation for `AllocChunk` after the diff:
 
 ```cpp title="src/libsandbox.cc"
   case AllocChunk:
@@ -2095,9 +2093,9 @@ removed. Below is the implementation for `AllocChunk{:cpp}` after the diff:
   }
 ```
 
-So when `AllocChunk{:cpp}` is called, the `metaentry{:cpp}` object is
-initialized directly from `rpc.args[1]{:cpp}` without validation. This can be
-quite useful for us, but let's take a look at what `metaentry{:cpp}` does first.
+So when `AllocChunk` is called, the `metaentry` object is
+initialized directly from `rpc.args[1]` without validation. This can be
+quite useful for us, but let's take a look at what `metaentry` does first.
 
 ```cpp {3,9,26-27,82-93} title="include/process_sandbox/sandbox.h"
 struct SharedAllocConfig : public snmalloc::CommonConfig
@@ -2198,8 +2196,8 @@ public:
 ```
 
 After jumping through endless abstractions, we arrive at the (not technically
-final) function handling the initialization of a `metaentry{:cpp}`. By supplying
-arbitrary addresses for `meta{:cpp}`, we can initialize fake `metaentry{:cpp}`
+final) function handling the initialization of a `metaentry`. By supplying
+arbitrary addresses for `meta`, we can initialize fake `metaentry`
 objects at arbitrary addresses as well.
 
 ```diff
@@ -2212,15 +2210,15 @@ objects at arbitrary addresses as well.
                address_cast(alloc), size, metaentry);
 ```
 
-This is also in the context of `AllocChunk{:cpp}`. By right, when performing
-`AllocChunk{:cpp}`, a flag is set to indicate that the `PageMap` is being used
+This is also in the context of `AllocChunk`. By right, when performing
+`AllocChunk`, a flag is set to indicate that the `PageMap` is being used
 by the sandbox.
 
 ---
 
-As it turns out, the `metaentry{:cpp}` object is freed when the sandbox is freed
-too. `meta.get_slab_metadata(){:cpp}` just returns the pointer to the supposed
-`metaentry{:cpp}` of the large chunk.
+As it turns out, the `metaentry` object is freed when the sandbox is freed
+too. `meta.get_slab_metadata()` just returns the pointer to the supposed
+`metaentry` of the large chunk.
 
 ```cpp {24} title="src/libsandbox.cc"
 Library::~Library()
@@ -2263,7 +2261,7 @@ primitive in the parent.
 ---
 
 Our goal, with the ROP chain, is to pass arbitrary pointers to `try_alloc(size_t
-size, uintptr_t meta, uintptr_t ras){:cpp}`. `size` can be set to a large value
+size, uintptr_t meta, uintptr_t ras)`. `size` can be set to a large value
 like `0x4000`, while `meta` is the address we want to free upon leaving the
 sandbox. `ras` is set to `0x800` to bypass some checks when freeing.
 
@@ -2284,7 +2282,7 @@ dec ecx ;
 ret ;
 ```
 
-For the last gadget, because of the `and{:asm}` operation, we need to set the
+For the last gadget, because of the `and` operation, we need to set the
 value of `rbx` to `0xffffffffffffffff` so it doesn't clobber `rdx`. 
 
 Our full ROP chain will be as follows:
@@ -2347,18 +2345,18 @@ struct feedback {
 };
 ```
 
-`*ptr{:cpp}` and `size{:cpp}` coincide with `fd` and `bk` values of freed
+`*ptr` and `size` coincide with `fd` and `bk` values of freed
 chunks - this is wonderful for our exploit! To have a valid `*ptr` value, we
 should want either a fastbin or unsorted chunk in feedback, since tcache
 pointers will be mangled and not point to a valid address. So in our arbitrary
 free, we want to free 7 chunks of size 0x1f0, then the feedback chunk, so that
-we get a nice heap address in our `ptr{:cpp}` field. Then hopefully we can do
+we get a nice heap address in our `ptr` field. Then hopefully we can do
 something useful with it afterwards.
 
 However, at this point we don't have our parent heap leak yet, so we can't pass
 feedback's address into our arbitrary free ROP chain. Luckily, we can see in the
-implementation for `view_feedback{:cpp}` that it prints out the entire
-`feedback` chunk, which is not nulled out in `get_feedback{:cpp}`. So our heap
+implementation for `view_feedback` that it prints out the entire
+`feedback` chunk, which is not nulled out in `get_feedback`. So our heap
 leak is as simple as freeing some chunks and making them consolidate into
 unsorted bin, then allocating the feedback chunk and reading the fastbin heap
 pointers.

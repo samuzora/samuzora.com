@@ -8,8 +8,9 @@ tags:
     - wasm
 ---
 
-Grey CTF Quals 2024 took place on 27 April. I played with slight_smile and got 3rd place locally, qualifying for the
-finals! I solved all the pwn except for heapheapheap, which is too painpainpain to do :((
+Grey CTF Quals 2024 took place on 27 April. I played with slight_smile and got
+3rd place locally, qualifying for the finals! I solved all the pwn except for
+heapheapheap, which is too painpainpain to do :((
 
 ![Scoreboard](@images/2024/grey-quals-2024/scoreboard.png)
 
@@ -115,19 +116,23 @@ int main(){
 }
 ```
 
-In this challenge, we can provide arbitrary `strftime` format strings and also change the locale used to generate the
-string. The difference between `printf` and `strftime` is that `strftime` only has 1 "argument" - the time. This makes
-it much safer than `printf` vulnerability. However, in here, we have 2 buffers - the `output` and `command` buffer,
-where the `output` buffer is placed before the `command` buffer in memory. The `command` buffer is passed to `system` when
+In this challenge, we can provide arbitrary `strftime` format strings and also
+change the locale used to generate the string. The difference between `printf`
+and `strftime` is that `strftime` only has 1 "argument" - the time. This makes
+it much safer than `printf` vulnerability. However, in here, we have 2 buffers -
+the `output` and `command` buffer, where the `output` buffer is placed before
+the `command` buffer in memory. The `command` buffer is passed to `system` when
 we select option 3.
 
-The limit passed to strftime is 0x30, which means that the output will be at most 0x30 bytes long. `memcpy` uses the
-`strlen` of the output to copy `n` bytes to `output`, which is only 0x20 bytes long. We just need to use specifiers that
-output more than 2 bytes (since each specifier is 2 bytes) in order to increase the length of the specifier and overflow
-into `command`.
+The limit passed to strftime is 0x30, which means that the output will be at
+most 0x30 bytes long. `memcpy` uses the `strlen` of the output to copy `n` bytes
+to `output`, which is only 0x20 bytes long. We just need to use specifiers that
+output more than 2 bytes (since each specifier is 2 bytes) in order to increase
+the length of the specifier and overflow into `command`.
 
-The goal is to find a datetime string from a certain locale with `sh` in it, so we can overflow into the `command`
-variable with `sh` and get RCE. Obviously I'm not Duolingo and I don't know every language, so I spun up the provided
+The goal is to find a datetime string from a certain locale with `sh` in it, so
+we can overflow into the `command` variable with `sh` and get RCE. Obviously I'm
+not Duolingo and I don't know every language, so I spun up the provided
 container to get all the available locales on remote.
 
 ```
@@ -139,7 +144,8 @@ aa_DJ             ca_FR             es_BO.utf8        gu_IN             mr_IN   
 
 (there are over 500 so I'm not putting all here)
 
-Then taking these locales, I looped through a few different format specifiers to see if `sh` appears in the output.
+Then taking these locales, I looped through a few different format specifiers to
+see if `sh` appears in the output.
 
 ```python
 timestr = b"%a" # %b etc
@@ -164,32 +170,40 @@ These few locales gave me `sh`:
 # %b: [*] xh_ZA.utf8: b'Tsh\n'
 ```
 
-However, because we want the command to just be `sh`, the only one we can use is `%b`, as the newline will be replaced
-by `\x00`. It's not enough for the datetime to contain `sh`, it must end with `sh`. We need to overflow the buffer such that the T is not in command buffer.
+However, because we want the command to just be `sh`, the only one we can use is
+`%b`, as the newline will be replaced by `\x00`. It's not enough for the
+datetime to contain `sh`, it must end with `sh`. We need to overflow the buffer
+such that the T is not in command buffer.
 
-Another way to solve this is to find separate datetime strings that end with `h` and `s`, and overflow them
-individually, such that the following occurs:
+Another way to solve this is to find separate datetime strings that end with `h`
+and `s`, and overflow them individually, such that the following occurs:
 
 ```
 round 1 (output is xxxxxh): xxxxxh\x00
 round 2 (output is xxxxs): xxxxsh\x00
 ```
 
-The reason why this works is actually slightly more complicated. At first glance, the output from `strftime` is always
-truncated with a null byte, so it shouldn't be possible to combine multiple strings to form our command. However,
-because of uninitialized stack, this exploit is actually feasible. According to the `strftime` docs:
+The reason why this works is actually slightly more complicated. At first
+glance, the output from `strftime` is always truncated with a null byte, so it
+shouldn't be possible to combine multiple strings to form our command. However,
+because of uninitialized stack, this exploit is actually feasible. According to
+the `strftime` docs:
 
-> If the total number of resulting bytes including the terminating null byte is not more than maxsize, strftime() shall
-> return the number of bytes placed into the array pointed to by s, not including the terminating null byte. Otherwise,
+> If the total number of resulting bytes including the terminating null byte is
+> not more than maxsize, strftime() shall return the number of bytes placed into
+> the array pointed to by s, not including the terminating null byte. Otherwise,
 > 0 shall be returned and the contents of the array are unspecified.
 
-`strftime` doesn't terminate the output string with a null byte! The stack must align nicely such that `print_time` is
-always allocated the same stack frame. Since `buf` isn't initialized, the old output from `strftime` will still be
-there, and the `strlen` will be `new output + remaining old output`. This entire string will then be copied into
-`output` and subsequently overflow into `command` with the "sh" string we want.
+`strftime` doesn't terminate the output string with a null byte! The stack must
+align nicely such that `print_time` is always allocated the same stack frame.
+Since `buf` isn't initialized, the old output from `strftime` will still be
+there, and the `strlen` will be `new output + remaining old output`. This entire
+string will then be copied into `output` and subsequently overflow into
+`command` with the "sh" string we want.
 
-During the CTF, I just used the below exploit which only needs 1 round of input, but it only works in April. I'm too
-lazy to find an exploit that works in May for multiple-round inputs :)
+During the CTF, I just used the below exploit which only needs 1 round of input,
+but it only works in April. I'm too lazy to find an exploit that works in May
+for multiple-round inputs :)
 
 ```python
 # the solution only works in april
@@ -213,7 +227,8 @@ p.sendline(payload)
 p.interactive()
 ```
 
-Unfortunately, at the point of making this writeup, it is no longer April and my exploit doesn't work anymore :(
+Unfortunately, at the point of making this writeup, it is no longer April and my
+exploit doesn't work anymore :(
 
 (also the entire reason for moving grey is so that this chall would be solvable)
 
@@ -247,14 +262,17 @@ void login() {
 
 Some context for The Motorola Part 1:
 
-> We are supposed to guess the secret PIN which is stored in the heap (our buffer overflow is on the stack,
-> so we can't overwrite it). We have a scanf buffer overflow, and there's a win function defined (view_message). We can
+> We are supposed to guess the secret PIN which is stored in the heap (our
+> buffer overflow is on the stack, so we can't overwrite it). We have a scanf
+> buffer overflow, and there's a win function defined (view_message). We can
 > just ret2win here, no need to leak or overwrite the pin.
 
-The difference is that Motorola 1 was compiled to x86_64, while Motorola 2 is compiled to wasm. Surprisingly (or
-unsurprisingly), this changes a lot of things under the hood!
+The difference is that Motorola 1 was compiled to x86_64, while Motorola 2 is
+compiled to wasm. Surprisingly (or unsurprisingly), this changes a lot of things
+under the hood!
 
-To run the binary in GDB, install [wasmtime](https://github.com/bytecodealliance/wasmtime) and run the following
+To run the binary in GDB, install
+[wasmtime](https://github.com/bytecodealliance/wasmtime) and run the following
 command:
 
 ```bash
@@ -263,11 +281,13 @@ gdb --args wasmtime --dir ./ -g --config ./cache.toml chall
 
 Now, what's different about this challenge?
 
-Firstly, RCE is no longer possible. To understand why, we need to dive into how wasm control flow works.
+Firstly, RCE is no longer possible. To understand why, we need to dive into how
+wasm control flow works.
 
 ## Side tracking into wasm's control flow
 
-Functions are natively typed in wasm. If you run `wasm2wat` on the binary, you can see a lot of generic function types:
+Functions are natively typed in wasm. If you run `wasm2wat` on the binary, you
+can see a lot of generic function types:
 
 ```wasm
 (type (;0;) (func (param i32) (result i32)))
@@ -297,8 +317,8 @@ Functions are natively typed in wasm. If you run `wasm2wat` on the binary, you c
 (type (;24;) (func (param i32 i64 i64 i32)))
 ```
 
-For example, `slow_type` is compiled as a `type 7` function, which takes in 1 `i32` parameter and returns
-nothing.
+For example, `slow_type` is compiled as a `type 7` function, which takes in 1
+`i32` parameter and returns nothing.
 
 ```wasm
 (func $slow_type (type 7) (param i32)
@@ -308,13 +328,16 @@ nothing.
   ...
 ```
 
-When a call is made from a parent function, the instruction is simply `call $slow_type`. This is a little similar to
-`call` in Intel/AT&T syntax. The current instruction address is pushed onto the call stack, which is a separate stack
-for instruction pointers to continue execution after `call` and `call_indirect`. This stack lives outside the runtime
-VM, so it's generally not possible to hijack it. The arguments to the function are pushed onto the top of the stack, and
-these arguments become the `locals` array which can be accessed within the function (eg. `local.get 14` will get the
-15th value on the stack). When the function is finished, the return value(s) are pushed onto the stack and the parent
-function continues execution based on the call stack.
+When a call is made from a parent function, the instruction is simply `call
+$slow_type`. This is a little similar to `call` in Intel/AT&T syntax. The
+current instruction address is pushed onto the call stack, which is a separate
+stack for instruction pointers to continue execution after `call` and
+`call_indirect`. This stack lives outside the runtime VM, so it's generally not
+possible to hijack it. The arguments to the function are pushed onto the top of
+the stack, and these arguments become the `locals` array which can be accessed
+within the function (eg. `local.get 14` will get the 15th value on the stack).
+When the function is finished, the return value(s) are pushed onto the stack and
+the parent function continues execution based on the call stack.
 
 Here's a demo, breaking on the `slow_type` function:
 
@@ -334,8 +357,8 @@ pwndbg> stack
 +068 0x7fffffffbb88 —▸ 0x7ffff5bd70b1 ◂— mov rbx, rax
 ```
 
-The value pointed to by `rsp` (`rsp` of VM, not the sandboxed process!) belongs, if we check the disassembly, to the
-`login` function. 
+The value pointed to by `rsp` (`rsp` of VM, not the sandboxed process!) belongs,
+if we check the disassembly, to the `login` function. 
 
 ```
 Dump of assembler code for function login:
@@ -366,12 +389,14 @@ Dump of assembler code for function login:
 0x7ffff5c54000     0x7ffff5c55000 ---p     1000      0 [anon_7ffff5c54]
 ```
 
-Probably, the space is writable at some point during VM initialization, and the wasm is compiled to x86_64 "JIT",
-and written to this space.
+Probably, the space is writable at some point during VM initialization, and the
+wasm is compiled to x86_64 "JIT", and written to this space.
 
-Another thing - you might have noticed by now that wasm doesn't really have a concept of registers. Rather (similar to
-python bytecode!), it stores most values on the stack (in fact, its entire memory is just a huge array, a continuous
-block of memory). And our "stack" (the entire linear memory region within the VM) is found in this memory region:
+Another thing - you might have noticed by now that wasm doesn't really have a
+concept of registers. Rather (similar to python bytecode!), it stores most
+values on the stack (in fact, its entire memory is just a huge array, a
+continuous block of memory). And our "stack" (the entire linear memory region
+within the VM) is found in this memory region:
 
 ```
 0x7ffdb0000000     0x7ffe30000000 ---p 80000000      0 [anon_7ffdb0000]
@@ -381,14 +406,17 @@ block of memory). And our "stack" (the entire linear memory region within the VM
 0x7fffb0000000     0x7fffb0089000 rw-p    89000      0 [anon_7fffb0000]
 ```
 
-Anyway, the point of all this is to show that RIP control isn't possible with regular `call`, because the call stack is
-isolated far far away from the VM's accessible memory.
+Anyway, the point of all this is to show that RIP control isn't possible with
+regular `call`, because the call stack is isolated far far away from the VM's
+accessible memory.
 
-What about `call_indirect`? It takes a function index from the stack, accesses the function table, and calls the
-function with the corresponding index. The main purpose is to maintain compatibility with C native functions (eg.
-`fclose` which reads the close function for the target file from the FILE struct, which can only be known at runtime).
-Since the arguments must be passed in through the stack, and can be known at compile time, wasm is smart about this and
-requires the function signature in `call_indirect`. For example:
+What about `call_indirect`? It takes a function index from the stack, accesses
+the function table, and calls the function with the corresponding index. The
+main purpose is to maintain compatibility with C native functions (eg. `fclose`
+which reads the close function for the target file from the FILE struct, which
+can only be known at runtime). Since the arguments must be passed in through the
+stack, and can be known at compile time, wasm is smart about this and requires
+the function signature in `call_indirect`. For example:
 
 ```wasm
 ...
@@ -396,10 +424,11 @@ call_indirect (type 0)
 ...
 ```
 
-will crash if the function index at the top of stack references a function that isn't of `type 0`. This greatly
-restricts the functions we can jump to.
+will crash if the function index at the top of stack references a function that
+isn't of `type 0`. This greatly restricts the functions we can jump to.
 
-Unfortunately, we don't have `call_indirect` in the `login` function. This is the disassembly for `login`:
+Unfortunately, we don't have `call_indirect` in the `login` function. This is
+the disassembly for `login`:
 
 ```wasm
 (func $login (type 8)
@@ -607,15 +636,18 @@ Unfortunately, we don't have `call_indirect` in the `login` function. This is th
   return)
 ```
 
-So, RCE is out of the question. How else can we exploit the buffer overflow? We can't overwrite the pin, because it's
-stored in the heap, far away from the stack...right?
+So, RCE is out of the question. How else can we exploit the buffer overflow? We
+can't overwrite the pin, because it's stored in the heap, far away from the
+stack...right?
 
 ## Exploiting quirks of wasm sandboxing
 
-Actually, since wasm was designed to be sandboxed, the linear memory region/array is kept as small as possible, without
-the usual gaps between pages like the stack and heap that we see in regular x86_64 binaries. This means that the stack
-and heap might actually be contiguous! Let's check how the stack and heap are set up, by setting a known PIN and known
-attempt, and searching for the 2 values in memory:
+Actually, since wasm was designed to be sandboxed, the linear memory
+region/array is kept as small as possible, without the usual gaps between pages
+like the stack and heap that we see in regular x86_64 binaries. This means that
+the stack and heap might actually be contiguous! Let's check how the stack and
+heap are set up, by setting a known PIN and known attempt, and searching for the
+2 values in memory:
 
 (I set the pin to TESTPINTESTPINTESTPINTESTPINTESTPIN)
 
@@ -628,12 +660,14 @@ pwndbg> p/x 0x7ffe300127e0 - 0x7ffe300122d0
 $1 = 0x510
 ```
 
-As we realize, the saved pin value is 0x510 after our input buffer! The reason why the heap is placed after the stack is
-because (I think) the stack is the first region to be defined, while the heap is only created after the first `malloc`
-call. So, wasm simply defines regions sequentially in the memory space, hence putting it after the stack.
+As we realize, the saved pin value is 0x510 after our input buffer! The reason
+why the heap is placed after the stack is because (I think) the stack is the
+first region to be defined, while the heap is only created after the first
+`malloc` call. So, wasm simply defines regions sequentially in the memory space,
+hence putting it after the stack.
 
-This way, the challenge becomes similar to a `strcmp` challenge - just spam null bytes between input and saved pin, and
-we should be good to go, right?
+This way, the challenge becomes similar to a `strcmp` challenge - just spam null
+bytes between input and saved pin, and we should be good to go, right?
 
 ```
 ● ctf/comp/2024-H0/greyctf/the-motorala-2
@@ -689,14 +723,16 @@ a5:0528│  0x7ffe300127f8 ◂— 'TPINTESTPIN\n'
 a6:0530│  0x7ffe30012800 ◂— 0xa4e4950 /* 'PIN\n' */
 ```
 
-Most likely, we overwrote some important values here that should not be 0, hence crashing the program. These values are
-probably the heap metadata used to maintain the heap, which explains why the program crashed when we tried to read the
-flag file.
+Most likely, we overwrote some important values here that should not be 0, hence
+crashing the program. These values are probably the heap metadata used to
+maintain the heap, which explains why the program crashed when we tried to read
+the flag file.
 
-Luckily, wasm sandboxing once again works to our advantage. Since addresses are simply offsets from the start of the
-virtualized memory region, there's no PIE or ASLR involved, so we can just hardcode all the values - whether addresses
-or chunk size values - without needing to leak anything! It took me a while to copy the values over into the exploit
-script, but this is the final exploit:
+Luckily, wasm sandboxing once again works to our advantage. Since addresses are
+simply offsets from the start of the virtualized memory region, there's no PIE
+or ASLR involved, so we can just hardcode all the values - whether addresses or
+chunk size values - without needing to leak anything! It took me a while to copy
+the values over into the exploit script, but this is the final exploit:
 
 ```python
 payload = flat(

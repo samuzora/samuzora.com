@@ -54,15 +54,15 @@ until the number of bytes `ll` is reached. Lastly, the literal byte `cc` is
 appended at the end of the pattern. This process is repeated for the entire
 uncompressed string.
 
-The above algorithm is for the case `pointer_length == 8{:c}`. However, it can
+The above algorithm is for the case `pointer_length == 8`. However, it can
 range from 0 to 15, and that shifts the number of bits reserved for each
-parameter respectively. So when `pointer_length == 0{:c}`, the maximum length of
-pattern is `(2 ** 0) - 1 == 0x0{:c}`, and the maximum lookbehind distance is `(2
-** 16) - 1 == 0xffff{:c}`. Since the longest possible pattern is 0 characters,
+parameter respectively. So when `pointer_length == 0`, the maximum length of
+pattern is `(2 ** 0) - 1 == 0x0`, and the maximum lookbehind distance is `(2
+** 16) - 1 == 0xffff`. Since the longest possible pattern is 0 characters,
 the 3-byte struct will always only include 2 null bytes followed by the literal
-byte itself. When `pointer_length == 15{:c}`, the maximum pattern length is `(2
-** 15) - 1 == 0x7fff{:c}`, and maximum lookbehind distance is `(2 ** 0x1) - 1 ==
-0x1{:c}`. Since we can only look behind 1 byte, we can repeat sequences of 1
+byte itself. When `pointer_length == 15`, the maximum pattern length is `(2
+** 15) - 1 == 0x7fff`, and maximum lookbehind distance is `(2 ** 0x1) - 1 ==
+0x1`. Since we can only look behind 1 byte, we can repeat sequences of 1
 byte up to 0x7fff times.
 
 We can play with `pointer_length` values in-between to produce varying degrees
@@ -660,13 +660,13 @@ successfully closed the module handle.
 
 Now that we've read through the module's source code, let's look at what we can
 do with our primitive. The only other place where the
-`event->causal_dependency{:c}` member is used is in the freeing logic. If an
+`event->causal_dependency` member is used is in the freeing logic. If an
 event's causal dependency points to itself, then we'll create an infinite loop
 where the event's refcount is repeatedly decremented over and over again. While
 this is a UAF, it's quite limited because it doesn't cause a double free - it's
 only freed once when refcount reaches 0. After refcount becomes negative, the
-`refcount_dec_and_test{:c}` function doesn't error out, but instead enters the
-`refcount_warn_saturate{:c}` function, where the value is set to 0xc0000000. The
+`refcount_dec_and_test` function doesn't error out, but instead enters the
+`refcount_warn_saturate` function, where the value is set to 0xc0000000. The
 reason as specified in the kernel source is that this value is a negative value
 that is almost equidistant from both 0x7fffffff (largest positive int) and
 0xffffffff (largest negative int). This way, the chances that multiple refcount
@@ -708,25 +708,25 @@ As we know, the SLUB allocator, at a high level, claims free pages from the
 buddy allocator and repurposes them as "slabs", and serves object allocation
 requests from these slabs. A slab is a collection of objects that are
 physically and virtually adjacent in memory, and which all belong to the same
-object cache. `struct slab{:c}` stores a reference to its object cache, and a
+object cache. `struct slab` stores a reference to its object cache, and a
 freelist of free objects.
 
-The `struct slab{:c}` is stored in the `vmmap_mem{:c}` region, which is an array
-of `struct page{:c}` that keeps track of all physical pages allocated by the
-kernel. Since `struct slab{:c}` overlays `struct page{:c}`, these 2 structures
-are very closely linked; `struct slab{:c}` is just a specific kind of `struct
-page{:c}`. Therefore, the 2 structs will be somewhat interchangeable throughout
+The `struct slab` is stored in the `vmmap_mem` region, which is an array
+of `struct page` that keeps track of all physical pages allocated by the
+kernel. Since `struct slab` overlays `struct page`, these 2 structures
+are very closely linked; `struct slab` is just a specific kind of `struct
+page`. Therefore, the 2 structs will be somewhat interchangeable throughout
 this writeup. 
 
 An object cache is the global object which represents a type (or group of
 types) of object in the kernel. It stores many things such as the object's size,
 name of the object cache, the linked list of cpu caches, maximum number of
 cpu partial slabs, etc. The struct definition for the object cache is `struct
-kmem_cache{:c}`.
+kmem_cache`.
 
 Each CPU on the system has a cpu cache which stores a reference to the active
-slab for the CPU and the per-cpu partial list. When `kmalloc{:c}` or
-`kemm_cache_alloc{:c}` and its variants are called on, say, CPU0, the cpu cache
+slab for the CPU and the per-cpu partial list. When `kmalloc` or
+`kemm_cache_alloc` and its variants are called on, say, CPU0, the cpu cache
 for CPU0 will be used (which is also the first cpu cache in the object cache's
 linked list).
 
@@ -781,23 +781,23 @@ void *kmem_cache_alloc_lru_noprof(struct kmem_cache *s, struct list_lru *lru,
 }
 ```
 
-Now that we're in `slab_alloc_node{:c}`, this is a high-level overview of what
+Now that we're in `slab_alloc_node`, this is a high-level overview of what
 happens. Each next step is only taken if object allocation fails on the current
 step.
 
 1. Check the per-cpu active slab to see if it has free objects in the freelist.
-   (`slab_alloc_node{:c}`)
+   (`slab_alloc_node`)
 
 2. Check the per-cpu partial list to see if it has any partial slabs.
-   (`___slab_alloc{:c}`, `new_slab` path) Once a partial slab is found, it is set
+   (`___slab_alloc`, `new_slab` path) Once a partial slab is found, it is set
    as the active slab, and normal active slab processing follows.
 
 3. Check the node partial list for partial slabs. If a suitable partial slab is
    found, remove that slab from the node partial list and set it as the active slab.
-   (`get_partial_node{:c}`). Normal active slab processing follows.
+   (`get_partial_node`). Normal active slab processing follows.
 
 4. Allocate a new slab from the buddy allocator and set it as the active slab.
-   (`allocate_slab{:c}`) Normal active slab processing follows.
+   (`allocate_slab`) Normal active slab processing follows.
 
 Why so many layers of caching? The main idea is to reduce lock-taking. In step
 1, the active slab is always locked by default, as access is almost atomic and
@@ -837,34 +837,34 @@ void kfree(const void *object)
 ```
 
 The fast path for freeing can be taken if the object to be freed exists on the
-cpu active slab (`do_slab_free{:c}`). If not, the slow path is taken in
-`__slab_free{:c}`.
+cpu active slab (`do_slab_free`). If not, the slow path is taken in
+`__slab_free`.
 
 The lock for the node partial list is taken immediately, because we need to
 access it quite a lot here. The object is inserted to the head of its slab's
-freelist, and the `inuse{:c}` field of the slab is decremented by 1. 
+freelist, and the `inuse` field of the slab is decremented by 1. 
 
-Now we check if `inuse == 0{:c}`, as if it is then it is an empty slab. If the slab
-is also on the node partial list, and we have at least `min_partial{:c}` number of
+Now we check if `inuse == 0`, as if it is then it is an empty slab. If the slab
+is also on the node partial list, and we have at least `min_partial` number of
 slabs on the node partial list, then the slab is released to the buddy
 allocator. If not, nothing happens. The implication of this is that empty slabs
 may exist on per-cpu and node partial, if the conditions are right.
 
 If the slab's freelist was empty before inserting our victim object, then it was
 previously a full slab and is no longer one now. We thus need to add it to the
-per-cpu partial list (`put_cpu_partial{:c}`). If the number of slabs in the per-cpu
-partial list is greater than or equal to `cpu_partial_slabs{:c}` member of the
+per-cpu partial list (`put_cpu_partial`). If the number of slabs in the per-cpu
+partial list is greater than or equal to `cpu_partial_slabs` member of the
 object cache, then the per-cpu partial list is full. Add the victim slab to the
 per-cpu partial list first, before moving the entire cpu partial list to the
-node partial list. (`__put_partials{:c}`)
+node partial list. (`__put_partials`)
 
 While we're putting slabs into the node partial list, we check each slab to see
 if it's empty and there are more slabs in the node partial list than
-`min_partial{:c}` field of the object cache. If so, we directly free this slab back
+`min_partial` field of the object cache. If so, we directly free this slab back
 to the buddy allocator.
 
-You might be wondering what the `min_partial{:c}` and `cpu_partial_slabs{:c}`
-members are set to. For `cpu_partial_slabs{:c}`, it is set like this:
+You might be wondering what the `min_partial` and `cpu_partial_slabs`
+members are set to. For `cpu_partial_slabs`, it is set like this:
 
 ```c title="mm/slub.c"
 static void set_cpu_partial(struct kmem_cache *s)
@@ -917,12 +917,12 @@ static void slub_set_cpu_partial(struct kmem_cache *s, unsigned int nr_objects)
 }
 ```
 
-`oo_objects(s->oo){:c}` resolves to the total number of objects that can fit in
-1 slab. So, for example, the `temporal_event_cache{:c}` has
-`cpu_partial_slabs{:c}` member set to `120 * 2 / 0x24` which rounds up to 7, so
+`oo_objects(s->oo)` resolves to the total number of objects that can fit in
+1 slab. So, for example, the `temporal_event_cache` has
+`cpu_partial_slabs` member set to `120 * 2 / 0x24` which rounds up to 7, so
 7 partial slabs is the maximum for cpu partial list.
 
-For `min_partial{:c}`, it is set like this:
+For `min_partial`, it is set like this:
 
 ```c title="mm/slub.c"
 #define MAX_PARTIAL 10
@@ -945,14 +945,14 @@ int do_kmem_cache_create(struct kmem_cache *s, const char *name,
 }
 ```
 
-So for example, the `temporal_event_cache->min_partial{:c}` is set to:
+So for example, the `temporal_event_cache->min_partial` is set to:
 
 ```c
 max(MIN_PARTIAL, min(MAX_PARTIAL, ilog2(0x70) / 2));
 ```
 
-which is just 5 because `ilog2(0x70) / 2{:c}` is 3, which is smaller than
-`MIN_PARTIAL{:c}`. So the node partial list for `temporal_event_cache{:c}` can
+which is just 5 because `ilog2(0x70) / 2` is 3, which is smaller than
+`MIN_PARTIAL`. So the node partial list for `temporal_event_cache` can
 hold a maximum of 5 partial slabs.
 
 ---
@@ -994,19 +994,19 @@ __alloc_pages_node_noprof(int nid, gfp_t gfp_mask, unsigned int order)
 }
 ```
 
-Finally we enter `__alloc_pages_noprof{:c}`. The fast path allocation enters the
-`get_page_from_freelist{:c}` function, where after a long series of checks and
-stuff, we reach the `rmqueue{:c}` function. In here, we attempt to get a page
+Finally we enter `__alloc_pages_noprof`. The fast path allocation enters the
+`get_page_from_freelist` function, where after a long series of checks and
+stuff, we reach the `rmqueue` function. In here, we attempt to get a page
 from the per-cpu pageset (or pcplist) of the requested order.
-(`rmqueue_buddy{:c}`) Similar to the per-cpu cache for SLUB, the per-cpu pageset
+(`rmqueue_buddy`) Similar to the per-cpu cache for SLUB, the per-cpu pageset
 is specific to the cpu that the kernel thread is running on, and helps to reduce
 lock-taking. However, this means that we cannot allocate pages that are in CPU0
 pcplist when we're on CPU1. If there are no pages in pcplist, then we get the
 page from the buddy allocator itself.
 
 Similarly, for freeing of pages, pages that fulfill the criteria `order <= 3 ||
-order == HPAGE_PMD_ORDER{:c}` will be placed in pcplist via
-`free_unref_page_commit{:c}`. In this function:
+order == HPAGE_PMD_ORDER` will be placed in pcplist via
+`free_unref_page_commit`. In this function:
 
 ```c
 static void free_unref_page_commit(struct zone *zone, struct per_cpu_pages *pcp,
@@ -1059,7 +1059,7 @@ static void free_unref_page_commit(struct zone *zone, struct per_cpu_pages *pcp,
 ```
 
 If there are too many pages in the per-cpu pageset, then
-`free_pcppages_bulk{:c}` is called which releases the pcp list back to buddy
+`free_pcppages_bulk` is called which releases the pcp list back to buddy
 allocator. I tried to control this but it's quite difficult to do so due to the
 ubiquitous nature of pages in the entire kernel and OS.
 
@@ -1159,20 +1159,20 @@ does this really help?
 
 ## Page-level UAF
 
-Keen-eyed readers may have noticed that I left the `__kmalloc_large_noprof{:c}`
-and `free_large_kmalloc{:c}` function calls in the snippets of `kmalloc{:c}` and
-`kfree{:c}` respectively, [back here](#slub-allocator). Turns out, there is
-another kind of object allocated by `kmalloc{:c}`; when the desired size is too
+Keen-eyed readers may have noticed that I left the `__kmalloc_large_noprof`
+and `free_large_kmalloc` function calls in the snippets of `kmalloc` and
+`kfree` respectively, [back here](#slub-allocator). Turns out, there is
+another kind of object allocated by `kmalloc`; when the desired size is too
 large, instead of creating a new kmalloc cache for this large-sized object, the
 kernel decides to fall back to the buddy allocator instead, returning a compound
 page for this allocation request. A folio is a struct pointing to the head of a
-compound page. So when this pointer is passed to `kfree{:c}`, it first resolves
+compound page. So when this pointer is passed to `kfree`, it first resolves
 the folio of the supplied pointer, and determines if the folio is also a slab.
 If it's not a slab, then it assumes that it's a large kmalloc pointer, and goes
 ahead to free the entire compound page. The neat part is, this pointer doesn't
 need to be aligned to any address! As long as it's in a page (which it always
 will be) the kernel will resolve the folio address and pass it to
-`free_large_kmalloc{:c}`.
+`free_large_kmalloc`.
 
 This is our new powerful primitive; with the controlled free on the victim
 object, we can free the victim pipe_buffer's backing page, and later on allocate
@@ -1244,31 +1244,31 @@ sufficiently.
 Right now, we don't have any leaks, so a data-only attack would be quite nice.
 Here are the different structs I tried:
 
-1. `struct timerfd_ctx{:c}`: can get kbase and kheap leak, and control rip by
-   overwriting `hrtimer_restart{:c}` member of `struct hrtimer{:c}` before the
+1. `struct timerfd_ctx`: can get kbase and kheap leak, and control rip by
+   overwriting `hrtimer_restart` member of `struct hrtimer` before the
    timer expires. However, I couldn't find enough gadgets for a good ROP chain, so
    I decided against this.
 
-2. `struct file{:c}`: can perform data-only attack on the file perms. However,
+2. `struct file`: can perform data-only attack on the file perms. However,
    there was no suid binaries on the fs so `/etc/passwd` didn't work, and at that
    point I didn't think of writing a backdoor into `/bin/busybox` and running it
    using `/sbin/modprobe`.
 
-3. `struct cred{:c}`: can perform data-only attack on the pid of the process
+3. `struct cred`: can perform data-only attack on the pid of the process
    running. Initially, I didn't know how to spray this struct reliably because it
-   is very noisy to spray it with `fork(){:c}`, as a lot of userland pages are also
+   is very noisy to spray it with `fork()`, as a lot of userland pages are also
    created. Afterwards, I remembered [this
    article](https://idek.team/blog/oob-write-to-page-uaf-lactf-2025/#privilege-escalation)
    I read about a similar page-level UAF, and I went to check how they got root.
-   Turns out they also targeted `struct cred{:c}`! To solve the noisy page spray
-   issue, they used `setuid(){:c}` to do a temporary cred spray instead. This
+   Turns out they also targeted `struct cred`! To solve the noisy page spray
+   issue, they used `setuid()` to do a temporary cred spray instead. This
    instance of cred is freed after a short while, but it doesn't matter because
    we've claimed the page for the cred_jar cache to use. Now we can simply spray
    `fork()` and repeatedly use our write primitive to edit the uid to 0x0,
    gaining root privileges on one of the forked processes.
 
 There are quite a few members that control the uid of the process, so I just
-overwrote all of them from 0x3e8 (1000) to 0x0. The `cred->usage{:c}` field was
+overwrote all of them from 0x3e8 (1000) to 0x0. The `cred->usage` field was
 initially set to 2, so I left it as 0x2 as well.
 
 ```c title="include/linux/cred.h"
@@ -1807,12 +1807,12 @@ of these functions call the wasm API which can be found at `libsvm-wasm.c`
 
 Our web app calls these functions:
 
-- `svm.init(){:js}`
-- `svm.feedSamples(data, labels){:js}`
-- `svm.train(){:js}`
-- `svm.save(outputFilename){:js}`
+- `svm.init()`
+- `svm.feedSamples(data, labels)`
+- `svm.train()`
+- `svm.save(outputFilename)`
 
-`svm.init(){:js}` doesn't seem too suspicious and doesn't pass our user input
+`svm.init()` doesn't seem too suspicious and doesn't pass our user input
 in, so we'll skip that. 
 
 ```js title="src/index.ts"
@@ -1833,7 +1833,7 @@ public feedSamples = (data: Array<Array<number>>, labels: Array<number>) => {
 }
 ```
 
-`svm.feedSamples(data, labels){:js}` calls `libsvm._make_samples{:js}`, passing
+`svm.feedSamples(data, labels)` calls `libsvm._make_samples`, passing
 our data and label arrays to it.
 
 ```c title="libsvm-wasm.c"
@@ -1881,7 +1881,7 @@ public train = async () => {
 }
 ```
 
-`svm.train(){:js}` calls `libsvm._train_model{:js}`, with a pointer to the
+`svm.train()` calls `libsvm._train_model`, with a pointer to the
 sample array generated earlier, as well as the param array.
 
 ```c title="libsvm-wasm.c"
@@ -1894,7 +1894,7 @@ svm_model *train_model(svm_problem *samples, svm_parameter *param)
 }
 ```
 
-`svm_train(samples, param){:c}` is our entrypoint into the actual libsvm
+`svm_train(samples, param)` is our entrypoint into the actual libsvm
 implementation, so let's go check libsvm out!
 
 ### libsvm
@@ -1913,7 +1913,7 @@ svm_model produced by svm_train().
 called before svm_train().
 ```
 
-Hmm, `svm_check_parameter(){:c}` looks new... I don't remember seeing it
+Hmm, `svm_check_parameter()` looks new... I don't remember seeing it
 anywhere in the libsvm-wasm codebase...
 
 Ok, if the wasm didn't do the checking, maybe our web app did, so let's
@@ -1960,13 +1960,13 @@ function validateTrainingPayload(body: any): string | null {
 
 data must be an array of number arrays, labels must be an array of numbers, and
 params must be an object that maps the subset of parameters exposed to us in
-`numberParams{:js}` and `arrayParams{:js}` to either numeric values or numeric
+`numberParams` and `arrayParams` to either numeric values or numeric
 arrays. Our target is params so let's focus on that.
 
-Comparing the checks done here with `svm_check_parameter(){:c}` (which can be
+Comparing the checks done here with `svm_check_parameter()` (which can be
 found
 [here](https://github.com/cjlin1/libsvm/blob/65367d015d9e368cc79f5c56924455c3a4fb5e48/svm.cpp#L3178)),
-we can see that `svm_check_parameter(){:c}` is definitely more strict. A simple
+we can see that `svm_check_parameter()` is definitely more strict. A simple
 one is this:
 
 ```c title="svm.cpp"
@@ -1985,7 +1985,7 @@ const char *svm_check_parameter(const svm_problem *prob, const svm_parameter *pa
 ```
 
 For the `svm_type` parameter, our web app merely checks if it's a number, while
-`svm_check_parameter(){:c}` checks its value as well. Let's try putting an
+`svm_check_parameter()` checks its value as well. Let's try putting an
 invalid value for type, such as -1:
 
 ```
@@ -2028,7 +2028,7 @@ var Module = {
 };
 ```
 
-loads `process.env.FLAG{:js}` to a variable `os.environ{:c}` in the wasm's
+loads `process.env.FLAG` to a variable `os.environ` in the wasm's
 linear memory. If we know the offset between our `svm_type` array and this
 `os.environ` array, we can supply that offset as the `svm_type` parameter to
 read the flag. But how can we calculate this offset?

@@ -302,7 +302,7 @@ char * FUN_00059510(char **passwd_entry) {
 }
 ```
 
-And under `set_root_password{:c}`:
+And under `set_root_password`:
 
 ```c
 undefined4 set_root_password(char *param_1,uint param_2) {

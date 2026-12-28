@@ -12,9 +12,9 @@ Writeup for one of the web challenges I set for [Cyberleague
 
 Here is the [source](/files/clqf-2022/php.zip)
 
-The main vuln is PHP deserialization. In PHP, this allows
-for arbitrary properties to be assigned to objects. In addition, the class of
-the object can also be controlled. With these interesting capabilities of unsafe
+The main vuln is PHP deserialization. In PHP, this allows for arbitrary
+properties to be assigned to objects. In addition, the class of the object can
+also be controlled. With these interesting capabilities of unsafe
 deserialization, I made a 2-phase challenge that will require one to leverage
 both concepts + some other exotic concepts to ultimately get RCE.
 
@@ -27,7 +27,7 @@ of LFI to get the complete source.
 Here's a sample "password", our attack vector:
 
 ```
-Tzo0OiJVc2VyIjozOntzOjc6InBpY3R1cmUiO3M6MTY6InN0YXRpYy9waHJvZy5naWYiO3M6ODoidXN lcm5hbWUiO3M6ODoic2FtdXpvcmEiO3M6NDoidXVpZCI7czoxMzoiNjNhNDYyNTViNGM5YiI7fQ==
+Tzo0OiJVc2VyIjozOntzOjc6InBpY3R1cmUiO3M6MTY6InN0YXRpYy9waHJvZy5naWYiO3M6ODoidXNlcm5hbWUiO3M6ODoic2FtdXpvcmEiO3M6NDoidXVpZCI7czoxMzoiNjNhNDYyNTViNGM5YiI7fQ==
 ```
 
 We know that each user's password is a PHP serialized object, and there is a
@@ -46,8 +46,7 @@ make it ourselves :(
 
 Some of the leaked files:
 
-index.php
-```php
+```php title="index.php"
 <?php
 require("user.php");
 require("util.php");
@@ -88,8 +87,7 @@ if ($result) {
 </body>
 ```
 
-user.php
-```php
+```php title="user.php"
 <?php
 class User {
     public $picture;
@@ -101,7 +99,7 @@ class User {
         $this->picture = "static/phrog.gif";
         $this->uuid = $uuid;
     }
-    
+
     public function whoami() {
         $picture = base64_encode(file_get_contents($this->picture));
         return "
@@ -118,8 +116,7 @@ class User {
 ?>
 ```
 
-util.php
-```php
+```php title="util.php"
 <?php
 class Conn {
     public $query;
@@ -185,7 +182,7 @@ shell, thus gaining RCE!
 
 Below is the code to generate the payload:
 
-```php
+```php title="exploit.php"
 <?php
 class Conn {
     public $username = 'samuzora';

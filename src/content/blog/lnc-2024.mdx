@@ -4,16 +4,17 @@ date: 2024-03-27
 excerpt: LnC 2024 - Lucky Plaza and Cheminventory - C++ and Kernel pwn
 category: writeups
 tags:
-    - pwn
-    - c++
-    - kernel
+  - pwn
+  - c++
+  - kernel
 ---
 
 import Challenge from "@components/Challenge.vue";
 
 I participated with Blahaj in Lag and Crash 2024 this year and got 1st place :)
 
-It had a couple of cool pwn challs (including kernel pwn!!), here are my writeups for them!
+It had a couple of cool pwn challs (including kernel pwn!!), here are my
+writeups for them!
 
 # Lucky Plaza
 
@@ -30,9 +31,10 @@ Author: flyyee
 
 [Source](https://github.com/Lag-and-Crash/2024/tree/main/challenges/pwn/Lucky%20Plaza)
 
-When I first saw the challenge and realized it's C++, I got scared and thought it's gonna be super hard. But finishing
-the rest of the pwn challs, I had nothing else to do so I decided to try again. Luckily, source was given so I don't
-need to reverse C++ binaries
+When I first saw the challenge and realized it's C++, I got scared and thought
+it's gonna be super hard. But finishing the rest of the pwn challs, I had
+nothing else to do so I decided to try again. Luckily, source was given so I
+don't need to reverse C++ binaries
 
 ## Analysis
 
@@ -123,20 +125,23 @@ void modify_lucky_number(vector<long> &vec)
 }
 ```
 
-The only way is to make `idx - 1 >= vec.size()`. Initially, I thought `idx - 1` was the vuln by integer underflow, but
-after trying a lot it doesn't work.
+The only way is to make `idx - 1 >= vec.size()`. Initially, I thought `idx - 1`
+was the vuln by integer underflow, but after trying a lot it doesn't work.
 
-Based on my extensive experience with C++ pwn challenges, amounting to a total of 1, I remembered trying to exploit the
-`std::string` struct. The essence of the challenge was to use `std::string` to perform some kind of heap feng shui and
-subsequently get arb write. So I thought this challenge would be similar too, and started looking at how `std::vector`
-works under the hood.
+Based on my extensive experience with C++ pwn challenges, amounting to a total
+of 1, I remembered trying to exploit the `std::string` struct. The essence of
+the challenge was to use `std::string` to perform some kind of heap feng shui
+and subsequently get arb write. So I thought this challenge would be similar
+too, and started looking at how `std::vector` works under the hood.
 
 ## std::vector
 
-Note: this chall was very hard to debug locally because C++ needs a lot of random libaries which I didn't manage to link
-during the CTF. So I setup GDB in the Docker container provided instead.
+Note: this chall was very hard to debug locally because C++ needs a lot of
+random libaries which I didn't manage to link during the CTF. So I setup GDB in
+the Docker container provided instead.
 
 Dockerfile for debugging below 👍
+
 ```Dockerfile
 FROM ubuntu:22.04@sha256:cb2af41f42b9c9bc9bcdc7cf1735e3c4b3d95b2137be86fd940373471a34c8b0 AS app
 
@@ -154,10 +159,11 @@ CMD sleep 10000
 # COPY --from=app / /srv
 ```
 
-I allocated 1 lucky number and looked at the `std::vector` in the stack. We can see that it's simply represented by 3
-pointers: `head`, `tail` and `max_size`. `head` and `tail` are abvious. `max_size` is the end of the chunk that holds
-the vector, and is used to indicate when the vector should resize and reallocate (not important for this challenge
-though)
+I allocated 1 lucky number and looked at the `std::vector` in the stack. We can
+see that it's simply represented by 3 pointers: `head`, `tail` and `max_size`.
+`head` and `tail` are abvious. `max_size` is the end of the chunk that holds the
+vector, and is used to indicate when the vector should resize and reallocate
+(not important for this challenge though)
 
 ```
 00:0000│  0x7ffed6bdb140 —▸ 0x557e0b4f3720 ◂— 0x2a /* '*' */
@@ -165,19 +171,21 @@ though)
 02:0010│  0x7ffed6bdb150 —▸ 0x557e0b4f3730 ◂— 0x0
 ```
 
-I'm not sure where the struct size/type for vector is stored, so that it knows how to iterate through the pointers and
-how much space to allocate for each element. Nonetheless, the implementation can't be that complicated. Anyway, we can
-make a guess at how `.size()` is calculated:
+I'm not sure where the struct size/type for vector is stored, so that it knows
+how to iterate through the pointers and how much space to allocate for each
+element. Nonetheless, the implementation can't be that complicated. Anyway, we
+can make a guess at how `.size()` is calculated:
 
 ```
 pwndbg> p/x (0x557e0b4f3730-0x557e0b4f3720) / 8
 $3 = 0x2
 ```
 
-or in generic form `(tail - head) / sizeof(long)`. We can confirm this in the
-[source](https://gcc.gnu.org/onlinedocs/gcc-4.6.2/libstdc++/api/a01069_source.html) for `libstdc++`:
+or in general `(tail - head) / sizeof(long)`. We can confirm this in the
+[source](https://gcc.gnu.org/onlinedocs/gcc-4.6.2/libstdc++/api/a01069_source.html)
+for `libstdc++`:
 
-```c++
+```c++ title="stl_vector.h"
 // Line 567
 // [23.2.4.2] capacity
 /**  Returns the number of elements in the %vector.  */
@@ -186,14 +194,17 @@ size() const
 { return size_type(this->_M_impl._M_finish - this->_M_impl._M_start); }
 ```
 
-Looking at this, is there any way to make `.size()` return a negative value? We can by making `tail < head`, since it
-doesn't perform any checks before returning the value! Once ths size is negative (and the value returned by `.size()` is
-type `size_t` - unsigned), we will underflow to `0xffffffffffffffff` and achieve OOB read/write. How can we do this?
+Looking at this, is there any way to make `.size()` return a negative value? We
+can by making `tail < head`, since it doesn't perform any checks before
+returning the value! Once ths size is negative (and the value returned by
+`.size()` is type `size_t` - unsigned), we will underflow to
+`0xffffffffffffffff` and achieve OOB read/write. How can we do this?
 
-The 2 other operations we have acting on the vector are `.push_back()` and `.pop_back()`. Let's look at the source for
-both.
+The 2 other operations we have acting on the vector are `.push_back()` and
+`.pop_back()`. Let's look at the source for both.
 
-```c++
+```c++ title="stl_vector.h"
+// Line 814
 // [23.2.4.3] modifiers
 /**
  *  @brief  Add data to the end of the %vector.
@@ -220,7 +231,8 @@ push_back(const value_type& __x)
 As we can see, `.push_back()` implementation is quite simple as well (I won't go into `.construct` and `insert_aux` cos
 it's not relevant). It just appends the item to the end and increments `tail`.
 
-```c++
+```c++ title="stl_vector.h"
+// Line 847
 /**
  *  @brief  Removes last element.
  *
@@ -311,7 +323,7 @@ Then, we can just calculate the offset from `ptr_guard` and `exit_funcs`, and wi
 
 ## Exploit
 
-```py
+```py title="solve.py"
 #!/usr/bin/env python3
 
 from pwn import *
@@ -421,64 +433,70 @@ Author: Kaligula
 
 [Source](https://github.com/Lag-and-Crash/2024/tree/main/challenges/pwn/Cheminventory)
 
-This was my favourite challenge in the entire CTF because it's kernel pwn. I didn't solve it during the CTF sadly, but I
-got until past cross-cache (with `msg_msg` in my UAF object). I didn't know enough kernel pwn tricks to proceed after
-that, and was looking for some arb write with `msgmsg_seg` and race condition to overwrite `modprobe_path` (after
-checking, the kernel disables `mobprobe_path` technique so it wouldn't work anyway).
+This was my favourite challenge in the entire CTF because it's kernel pwn. I
+didn't solve it during the CTF sadly, but I got until past cross-cache (with
+`msg_msg` in my UAF object). I didn't know enough kernel pwn tricks to proceed
+after that, and was looking for some arb write with `msgmsg_seg` and race
+condition to overwrite `modprobe_path` (after checking, the kernel disables
+`mobprobe_path` technique so it wouldn't work anyway).
 
-Also, this is my first time doing kernel pwn, so I'll try to be super detailed in my writeup here :)
+Also, this is my first time doing kernel pwn, so I'll try to be super detailed
+in my writeup here :)
 
 ## Analysis
 
-Initially, source wasn't given out and I had a hard time reversing the module, cos of a few weird artifacts in the
-decompilation. After source was released, I quickly found the UAF bug. The full source is available in the repo, I'll
-just analyse the important bits here.
+Initially, source wasn't given out and I had a hard time reversing the module,
+cos of a few weird artifacts in the decompilation. After source was released, I
+quickly found the UAF bug. The full source is available in the repo, I'll just
+analyse the important bits here.
 
 ### DO_CREATE
 
 ```c
-case DO_CREATE: {           
+case DO_CREATE: {
     if (user_data.note_size > 100 || user_data.note_size == 0) {
         pr_info("A chemical explosion occurred. Oh no!\n");
         mutex_unlock(&chem_mutex);
         return -1;
     }
-    
-    chem = kmalloc(sizeof(struct chemical), GFP_KERNEL); 
-    
+
+    chem = kmalloc(sizeof(struct chemical), GFP_KERNEL);
+
     // Quantity
         chem->quantity = user_data.quantity;
-    
+
     // CAS
         chem->cas = user_data.cas;
-    
+
     // idx
-        chem->idx = chemical_count; 
+        chem->idx = chemical_count;
     chemical_count = chemical_count +1;
-    
+
     // list_head
         list_add_tail(&chem->list, &chemical_head);
-    
-    // note_addr 
-        chem->note_size = user_data.note_size; 
+
+    // note_addr
+        chem->note_size = user_data.note_size;
     note = kmalloc(user_data.note_size, GFP_KERNEL_ACCOUNT);
     memset(note, 0, user_data.note_size);
     chem->note_addr = (uint64_t) note;
     ret = copy_from_user(buf, (void __user *) user_data.note_addr, user_data.note_size-1);
-    memcpy((void *) note, buf, user_data.note_size-1); 
-    
-    // name_addr 
+    memcpy((void *) note, buf, user_data.note_size-1);
+
+    // name_addr
         memset(buf, 0, sizeof(buf));
     ret = copy_from_user(buf, (void __user *) user_data.name_addr, 0xc8-1);
-    memcpy((void *) chem->name, buf, 0xc8-1); 
+    memcpy((void *) chem->name, buf, 0xc8-1);
     mutex_unlock(&chem_mutex);
     return 0;
 }
 ```
 
-Here, it's quite a basic create function - it reads and allocates a chemical in `kmalloc-256` page. The chemical is
-slotted into a doubly-linked list (maintained using kernel functions!) and there is a `chemical_head` struct for this
-purpose. The `idx` is used to keep track of the actual index of the chemical in the list and identify it.
+Here, it's quite a basic create function - it reads and allocates a chemical in
+`kmalloc-256` page. The chemical is slotted into a doubly-linked list
+(maintained using kernel functions!) and there is a `chemical_head` struct for
+this purpose. The `idx` is used to keep track of the actual index of the
+chemical in the list and identify it.
 
 ---
 
@@ -487,11 +505,11 @@ purpose. The `idx` is used to keep track of the actual index of the chemical in 
 A page is the basic unit of memory returned from the buddy allocator, and it is
 allocated from physical memory. This page is requested by the slab allocator for
 its own use, but pages are used for many other applications as well. The `struct
-page{:c}` is used to handle references to the actual physical memory, and it
-exists in a global list of `struct pages{:c}`.
+page` is used to handle references to the actual physical memory, and it
+exists in a global list of `struct pages`.
 
 The slab allocator is responsible for the allocation of smaller-order kernel
-objects, allocated via `kmalloc(){:c}`. Every slab is backed by the allocation of
+objects, allocated via `kmalloc()`. Every slab is backed by the allocation of
 a page, and a slab can store multiple objects of the same size.
 
 There are 3 kinds of slabs: active, partial, and full. Full slabs are completely
@@ -506,12 +524,12 @@ empty, the slab allocator will free it, returning the page to the buddy
 allocator.
 
 There are generally 2 important kinds of cache for general-purpose objects that
-are allocated with `kmalloc(){:c}` - the `kmalloc-x` cache and `kmalloc-cg-x`
+are allocated with `kmalloc()` - the `kmalloc-x` cache and `kmalloc-cg-x`
 cache. Objects allocated with `GFP_KERNEL_ACCOUNT` will go into the `cg-x`
 cache, while objects not allocated with this flag will go to the `x` cache.
 There are also specific caches for special objects in the kernel, such as `filp`
-which is only used to serve allocation requests for `struct file{:c}` objects.
-These special objects are allocated with `kmem_cache_alloc(){:c}` instead.
+which is only used to serve allocation requests for `struct file` objects.
+These special objects are allocated with `kmem_cache_alloc()` instead.
 
 ---
 
@@ -522,13 +540,13 @@ important for the final exploit, but I did try to exploit this later on.
 A chemical has the following struct:
 
 ```c
-struct chemical { 
+struct chemical {
     char name[0xc8];
     uint64_t quantity;
     uint64_t cas;
     uint64_t idx;
     struct list_head list;
-   uint64_t note_size; 
+   uint64_t note_size;
     uint64_t note_addr;
 };
 ```
@@ -561,13 +579,13 @@ case DO_READ: {
     list_for_each(ptr, &chemical_head) {
         entry = list_entry(ptr, struct chemical, list);
         if (entry->idx == user_data.idx) {
-            
+
             if (entry->note_size <= 100) {
                 ret = copy_to_user((void __user *)user_data.note_addr, (void *) entry->note_addr, entry->note_size);
             }
-            
+
             ret = copy_to_user((void __user *)user_data.name_addr, &entry->name, 0xc8-1);
-            
+
             mutex_unlock(&chem_mutex);
             return 0;
         }
@@ -579,9 +597,9 @@ case DO_DELETE: {
     list_for_each(ptr, &chemical_head) {
         entry = list_entry(ptr, struct chemical, list);
         if (entry->idx == user_data.idx) {
-            list_del(&entry->list); 
+            list_del(&entry->list);
             kfree((void *) entry->note_addr);
-            entry->note_addr = 0; 
+            entry->note_addr = 0;
             kfree(entry);
             pr_info("Deleted chemical at index %lld\n", user_data.idx);
             mutex_unlock(&chem_mutex);
@@ -595,11 +613,12 @@ case DO_DELETE: {
 
 Let's look at both `DO_READ` and `DO_DELETE` since they're quite short and similar.
 
-In `DO_READ`, we iterate through the list, looking for the chemical with the supplied `idx`. Once found, it returns the
-`note` and `name`.
+In `DO_READ`, we iterate through the list, looking for the chemical with the
+supplied `idx`. Once found, it returns the `note` and `name`.
 
-In `DO_DELETE`, we do the same and once found, we remove it from the linked list, then free both the chemical and its
-note. Check are done in `list_del` to make sure our linked list is valid.
+In `DO_DELETE`, we do the same and once found, we remove it from the linked
+list, then free both the chemical and its note. Check are done in `list_del` to
+make sure our linked list is valid.
 
 ### DO_REPLACE
 
@@ -612,44 +631,44 @@ case DO_REPLACE: {
         mutex_unlock(&chem_mutex);
         return -1;
     }
-    
+
     list_for_each(ptr, &chemical_head) {
         entry = list_entry(ptr, struct chemical, list);
         if (entry->idx == user_data.idx) {
             kfree((void *) entry->note_addr);
-        
-            list_del(&entry->list); 
+
+            list_del(&entry->list);
             kfree(entry);
             pr_info("Replacing chemical at index %lld\n", user_data.idx);
-            
-            chem = kzalloc(sizeof(struct chemical), GFP_KERNEL); 
+
+            chem = kzalloc(sizeof(struct chemical), GFP_KERNEL);
             chem->quantity = user_data.quantity;
             chem->cas = user_data.cas;
-            chem->idx = user_data.idx; 
-            list_add_tail(&chem->list, &chemical_head); 
-            
+            chem->idx = user_data.idx;
+            list_add_tail(&chem->list, &chemical_head);
+
             // New note
-            note = kmalloc(user_data.note_size, GFP_KERNEL_ACCOUNT); 
+            note = kmalloc(user_data.note_size, GFP_KERNEL_ACCOUNT);
             if (note == NULL) {
-                kfree(chem); 
+                kfree(chem);
                 pr_info("A chemical explosion occurred. Oh no!\n");
                 mutex_unlock(&chem_mutex);
                 return -1;
             }
-            if (user_data.note_size > 100) { 
+            if (user_data.note_size > 100) {
                 chem->note_size = 100;
             } else {
-                chem->note_size = user_data.note_size; 
+                chem->note_size = user_data.note_size;
             }
             memset(note, 0, chem->note_size);
             chem->note_addr = (uint64_t) note;
             ret = copy_from_user(buf, (void __user *) user_data.note_addr, user_data.note_size-1);
-            memcpy((void *) note, buf, user_data.note_size-1); 
-            
-            // name_addr 
+            memcpy((void *) note, buf, user_data.note_size-1);
+
+            // name_addr
             memset(buf, 0, sizeof(buf));
             ret = copy_from_user(buf, (void __user *) user_data.name_addr, 0xc8-1);
-            memcpy((void *) chem->name, buf, 0xc8-1); 
+            memcpy((void *) chem->name, buf, 0xc8-1);
             mutex_unlock(&chem_mutex);
             return 0;
         }
@@ -659,20 +678,24 @@ case DO_REPLACE: {
 }
 ```
 
-We can't directly update a chemical. Instead, we can free it and allocate a new one in place (only in terms of `idx`, in
-the linked list we are appending to tail). We then continue to allocate the new note and read in the input for `note`
-and `name`. The vulnerability here is that `chem` is added to the list before the check for `note == NULL`, giving us
-UAF if `kmalloc(note_size)` fails! After some playing around, I found out that `kmalloc(0xffffffffffffffff)` will fail
-(of course, since there's no space to allocate that big a chunk).
+We can't directly update a chemical. Instead, we can free it and allocate a new
+one in place (only in terms of `idx`, in the linked list we are appending to
+tail). We then continue to allocate the new note and read in the input for
+`note` and `name`. The vulnerability here is that `chem` is added to the list
+before the check for `note == NULL`, giving us UAF if `kmalloc(note_size)`
+fails! After some playing around, I found out that `kmalloc(0xffffffffffffffff)`
+will fail (of course, since there's no space to allocate that big a chunk).
 
 Once I found the UAF I thought the rest would be trivial. How wrong I was...
 
 ## Step 1: UAF
 
-What can we do with this UAF? Since it was my first time doing kernel pwn, I thought the slub allocator was similar to
-libc's `malloc`, so I thought that it would just be a trivial double free and `fd` overwrite. However, I soon realized
-that the allocator actually does checks to ensure the pointer is in a valid slab before allocating and updating the
-cache head with the poisoned `fd`. If not, it exits with a kernel oops.
+What can we do with this UAF? Since it was my first time doing kernel pwn, I
+thought the slub allocator was similar to libc's `malloc`, so I thought that it
+would just be a trivial double free and `fd` overwrite. However, I soon realized
+that the allocator actually does checks to ensure the pointer is in a valid slab
+before allocating and updating the cache head with the poisoned `fd`. If not, it
+exits with a kernel oops.
 
 In fact, here's how a freed chemical looks like:
 
@@ -696,15 +719,19 @@ gef> x/32gx 0xffff888101dbde00
 0xffff888101dbdef0:     0x0000000000000000      0x0000000000000000
 ```
 
-The pointer at 0xffff888101dbde80 is actually the encrypted `fd`, which has a different encryption key for every page!
-This makes it super hard to overwrite the fd, even disregarding the check done above. The weird thing is I remember
-using just this to overwrite `modprobe_path` in another kernel pwn practice I tried last time. Maybe it's just the
-kernel version.
+The pointer at 0xffff888101dbde80 is actually the encrypted `fd`, which has a
+different encryption key for every page! This makes it super hard to overwrite
+the fd, even disregarding the check done above. The weird thing is I remember
+using just this to overwrite `modprobe_path` in another kernel pwn practice I
+tried last time. Maybe it's just the kernel version.
 
-Anyway, a simple double free to get arb write doesn't work in here. After reading more kernel writeups, I realized a lot
-of people talked about "useful structures to exploit". Reading more, I learnt that a huge part of kernel pwn is finding
-the right structure that you can exploit with the UAF available to you (hence why stuff like cross-cache exist as well).
-With this newfound knowledge, I re-evaluated my UAF and narrowed down 2 structs I could exploit, at `kmalloc-256` size:
+Anyway, a simple double free to get arb write doesn't work in here. After
+reading more kernel writeups, I realized a lot of people talked about "useful
+structures to exploit". Reading more, I learnt that a huge part of kernel pwn is
+finding the right structure that you can exploit with the UAF available to you
+(hence why stuff like cross-cache exist as well). With this newfound knowledge,
+I re-evaluated my UAF and narrowed down 2 structs I could exploit, at
+`kmalloc-256` size:
 
 1. `msg_msg`
 2. `timerfd_ctx`
@@ -743,11 +770,12 @@ static struct msg_msg *alloc_msg(size_t len)
 }
 ```
 
-As we can see, `msg_msg` is allocated using `GFP_KERNEL_ACCOUNT`, which means it's going into the `kmalloc-cg-256`
-cache. 
+As we can see, `msg_msg` is allocated using `GFP_KERNEL_ACCOUNT`, which means
+it's going into the `kmalloc-cg-256` cache.
 
-We can also allocate multiple different-size `msg_msg` in the same queue (which will be linked via a double-linked list
-in `m_list`), and free in any order by specifying `mtype`.
+We can also allocate multiple different-size `msg_msg` in the same queue (which
+will be linked via a double-linked list in `m_list`), and free in any order by
+specifying `mtype`.
 
 The structure of `msg_msg` is
 
@@ -763,10 +791,12 @@ struct msg_msg {
 };
 ```
 
-So the first 0x30 bytes are struct metadata, and the following is our buffer input. This struct thus has variable size,
-which just needs to be greater than 0x30. However, the struct as we remember is in a different cache, since our
-chemicals are in `kmalloc-256`, while this can only be in `kmalloc-cg-256`. This means that (for now) we can't use this
-struct to replace our UAF object. Let's look at `timerfd_ctx` instead.
+So the first 0x30 bytes are struct metadata, and the following is our buffer
+input. This struct thus has variable size, which just needs to be greater than
+0x30. However, the struct as we remember is in a different cache, since our
+chemicals are in `kmalloc-256`, while this can only be in `kmalloc-cg-256`. This
+means that (for now) we can't use this struct to replace our UAF object. Let's
+look at `timerfd_ctx` instead.
 
 ### `timerfd_ctx`
 
@@ -806,8 +836,8 @@ SYSCALL_DEFINE2(timerfd_create, int, clockid, int, flags)
 }
 ```
 
-We see here that it's allocated with `GFP_KERNEL`. This means it's in `kmalloc-256`, the
-same cache as chemical!
+We see here that it's allocated with `GFP_KERNEL`. This means it's in
+`kmalloc-256`, the same cache as chemical!
 
 The struct is as follows:
 
@@ -862,9 +892,10 @@ struct alarm {
 };
 ```
 
-Because of the union, `alarm` and `hrtimer` are mutually exclusive during the lifetime of this struct, so only 1 can
-exist at a time. I believe when first intialized, the struct is using `alarm`, but I can't decipher the actual struct at
-all. Here's what it looks like in memory:
+Because of the union, `alarm` and `hrtimer` are mutually exclusive during the
+lifetime of this struct, so only 1 can exist at a time. I believe when first
+intialized, the struct is using `alarm`, but I can't decipher the actual struct
+at all. Here's what it looks like in memory:
 
 ```
 gef> x/32gx 0xffff888101dbde00
@@ -886,8 +917,9 @@ gef> x/32gx 0xffff888101dbde00
 0xffff888101dbdef0:     0x0000000000000000      0x0000000000000000
 ```
 
-Anyway, without fully understanding the struct, we still can see that we can leak `kbase` from the function pointer at
-`+0x28`, which is pretty useful. When we free the object, we get something like this:
+Anyway, without fully understanding the struct, we still can see that we can
+leak `kbase` from the function pointer at `+0x28`, which is pretty useful. When
+we free the object, we get something like this:
 
 ```
 gef> x/32gx 0xffff888101dbde00
@@ -909,8 +941,9 @@ gef> x/32gx 0xffff888101dbde00
 0xffff888101dbdef0:     0x0000000000000000      0x0000000000000000
 ```
 
-We can see that `+0x00` now points to itself, which is an excellent kheap leak to determine the address of the
-timerfd_ctx object! (why it does this, I have no idea)
+We can see that `+0x00` now points to itself, which is an excellent kheap leak
+to determine the address of the timerfd_ctx object! (why it does this, I have no
+idea)
 
 So if `timerfd_ctx` overlaps UAF object and is freed, we can achieve the following from `DO_READ`:
 
@@ -919,50 +952,62 @@ So if `timerfd_ctx` overlaps UAF object and is freed, we can achieve the followi
 
 Pretty useful!
 
-I think if we had some way to edit chemical, we could have ended here after re-allocating the `timerfd_ctx`, as `+0x28`
-holds a function pointer which will be called when the timer expires, and we can simply edit the chemical to change this
-pointer. However, since we can't, we need to explore further.
+I think if we had some way to edit chemical, we could have ended here after
+re-allocating the `timerfd_ctx`, as `+0x28` holds a function pointer which will
+be called when the timer expires, and we can simply edit the chemical to change
+this pointer. However, since we can't, we need to explore further.
 
 ## Step 2: Cross-cache attack
 
-After using `timerfd_ctx` to leak some values, we want to upgrade the UAF to some other struct. Our first target is
-`msg_msg`. But `msg_msg` is still in `kmalloc-cg-256`. How do we trick it to start allocating `msg_msg` at our UAF? This
-is where cross-cache attack comes in.
+After using `timerfd_ctx` to leak some values, we want to upgrade the UAF to
+some other struct. Our first target is `msg_msg`. But `msg_msg` is still in
+`kmalloc-cg-256`. How do we trick it to start allocating `msg_msg` at our UAF?
+This is where cross-cache attack comes in.
 
-The idea is to use the buddy allocator and slab freeing mechanism to free the `kmalloc-256` cache containing our UAF object, then
-re-allocate the slab containing our page and make sure it's used for `kmalloc-cg-256`. That way, the old page that
-contained our UAF object will now be used to store `msg_msg`, and there will be a `msg_msg` that overlaps with the UAF
-object! `msg_msg` is quite ideal here as all the fields in `chemical` will be covered by `msg_msg` input buffer,
-allowing us to mess around more with the chemical struct.
+The idea is to use the buddy allocator and slab freeing mechanism to free the
+`kmalloc-256` cache containing our UAF object, then re-allocate the slab
+containing our page and make sure it's used for `kmalloc-cg-256`. That way, the
+old page that contained our UAF object will now be used to store `msg_msg`, and
+there will be a `msg_msg` that overlaps with the UAF object! `msg_msg` is quite
+ideal here as all the fields in `chemical` will be covered by `msg_msg` input
+buffer, allowing us to mess around more with the chemical struct.
 
-So, we want to fully control the entire slab containing our UAF object, such that we can free all the chunks in it and
-cause it to be reused for `msg_msg`. One way to do this is to pad the object with `timerfd_ctx` chunks before and after,
-so that the entire slab will be filled up. However, due to the unpredictability of SLUB allocator, we won't know exactly
-in which page in the slab our object is allocated.
+So, we want to fully control the entire slab containing our UAF object, such
+that we can free all the chunks in it and cause it to be reused for `msg_msg`.
+One way to do this is to pad the object with `timerfd_ctx` chunks before and
+after, so that the entire slab will be filled up. However, due to the
+unpredictability of SLUB allocator, we won't know exactly in which page in the
+slab our object is allocated.
 
-But kernel memory is cheap, and we can spam as many chunks as we want. By spraying, we will greatly increase the chances
-of complete slab allocation. For some reason, only certain spray sizes actually work and it's quite random. In the end,
-the spray size and insertion index (where to sneak in our UAF object during the spray) that worked for me were 0x2000
-and 0x1500 respectively.
+But kernel memory is cheap, and we can spam as many chunks as we want. By
+spraying, we will greatly increase the chances of complete slab allocation. For
+some reason, only certain spray sizes actually work and it's quite random. In
+the end, the spray size and insertion index (where to sneak in our UAF object
+during the spray) that worked for me were 0x2000 and 0x1500 respectively.
 
-So, I will spray 0x14ff `timerfd_ctx` objects, perform the UAF using `DO_CREATE` and `DO_REPLACE`, then spray 0xb01 more
-`timerfd_ctx` objects.
+So, I will spray 0x14ff `timerfd_ctx` objects, perform the UAF using `DO_CREATE`
+and `DO_REPLACE`, then spray 0xb01 more `timerfd_ctx` objects.
 
-After this, we can free all the `timerfd_ctx` structs, and hopefully the slab will be unallocated as well. Now, we just
-need to spray lots of `msg_msg` objects to reclaim the slab and complete the cross-cache attack. A good practice is to
-place the queue index in `msg_msg` so we can identify the `msg_msg` that overlaps our object. After doing this spray, we
-have successfully crossed the boundary from `kmalloc-256` to `kmalloc-cg-256`!
+After this, we can free all the `timerfd_ctx` structs, and hopefully the slab
+will be unallocated as well. Now, we just need to spray lots of `msg_msg`
+objects to reclaim the slab and complete the cross-cache attack. A good practice
+is to place the queue index in `msg_msg` so we can identify the `msg_msg` that
+overlaps our object. After doing this spray, we have successfully crossed the
+boundary from `kmalloc-256` to `kmalloc-cg-256`!
 
-By the way, the spray sizes I used in my final exploit are way too excessive - you can probably get by with much less!
-(pls no kernel abuse)
+By the way, the spray sizes I used in my final exploit are way too excessive -
+you can probably get by with much less! (pls no kernel abuse)
 
 ## Step 3: Fake chemicals
 
-With `msg_msg` and `chemical` now overlapping, let's consider our options. Because `chemical` can't be edited, what we
-have from `chemical` overlapping `msg_msg` is a free on `msg_msg`, but no control over `msg_msg` fields. In contrast,
-what we have from `msg_msg` overlapping `chemical` is that `msg_msg` can overwrite `chemical` fields upon allocation.
-This means that `msg_msg` has to be the initial arb write to overwrite `chemical` fields, and we know this is very
-possible from the layout of both structs, because the input buffer of `msg_msg` overlaps the fields in `chemical`.
+With `msg_msg` and `chemical` now overlapping, let's consider our options.
+Because `chemical` can't be edited, what we have from `chemical` overlapping
+`msg_msg` is a free on `msg_msg`, but no control over `msg_msg` fields. In
+contrast, what we have from `msg_msg` overlapping `chemical` is that `msg_msg`
+can overwrite `chemical` fields upon allocation. This means that `msg_msg` has
+to be the initial arb write to overwrite `chemical` fields, and we know this is
+very possible from the layout of both structs, because the input buffer of
+`msg_msg` overlaps the fields in `chemical`.
 
 ```
 chemical
@@ -1004,45 +1049,57 @@ msg_msg
 0xffff888100f8cdf0:     0x0000000000000000      0x0000000000000000
 ```
 
-The fields worth attacking are `chem.idx`, `chem.fd`, `chem.bk` and `chem.note_addr`. For now, we don't know what to put
-for `chem.fd`, so let's ignore it first. `chem.bk` should be `chemical_head` which we can calculate from kbase leak.
-`chem.idx` is just our desired index to identify the chemical, so just set to 0x0. `chem.note_addr` is interesting, as
-it not only gives arb read via `DO_READ` but also arb free via `DO_DELETE`. However, we also don't know what to put yet,
-so just leave it empty for now. `kfree(0)` will not crash.
+The fields worth attacking are `chem.idx`, `chem.fd`, `chem.bk` and
+`chem.note_addr`. For now, we don't know what to put for `chem.fd`, so let's
+ignore it first. `chem.bk` should be `chemical_head` which we can calculate from
+kbase leak. `chem.idx` is just our desired index to identify the chemical, so
+just set to 0x0. `chem.note_addr` is interesting, as it not only gives arb read
+via `DO_READ` but also arb free via `DO_DELETE`. However, we also don't know
+what to put yet, so just leave it empty for now. `kfree(0)` will not crash.
 
-Another interesting leak we have is through `chem.name`, since it points to the top of the chunk, ie. the members of
-`msg_msg` and a bit of the user input. With this, we can leak a few things:
+Another interesting leak we have is through `chem.name`, since it points to the
+top of the chunk, ie. the members of `msg_msg` and a bit of the user input. With
+this, we can leak a few things:
 
 1. `msg_msg.fd` - this is important later on
 2. `msg_msg.bk` - also important later on
 3. `msg_msg.text` - can leak the `msg_msg.idx` we placed at the start of user input
 
-Last thing to note: since we're using linked list for chemical, before we can exploit the arb free, we need to fix the
-linked list. Otherwise, when we `DO_DELETE`, the kernel will detect corrupted linked list and exit. The conditions we
-need to fulfill are very similar to that of unsorted heap linked list check.
+Last thing to note: since we're using linked list for chemical, before we can
+exploit the arb free, we need to fix the linked list. Otherwise, when we
+`DO_DELETE`, the kernel will detect corrupted linked list and exit. The
+conditions we need to fulfill are very similar to that of unsorted heap linked
+list check.
 
 ```c
 if (likely(prev->next == entry && next->prev == entry))
     return true;
 ```
 
-It's just checking if `p->bk->fd == p && p->fd->bk == p`, a check we know several bypass methods for from regular pwn
-because of unlink attack and stuff. The most obvious and easy method is to make it point to itself at a certain offset,
-such that it fulfills the check. But this may cause the list to become corrupt after `DO_DELETE` (especially
-`chemical_head`, which is bad because we wouldn't be able to make more chemicals) I don't really want to screw up the
-linked list so quickly, because I might need more chemicals in the future. And we can also do better than that!
+It's just checking if `p->bk->fd == p && p->fd->bk == p`, a check we know
+several bypass methods for from regular pwn because of unlink attack and stuff.
+The most obvious and easy method is to make it point to itself at a certain
+offset, such that it fulfills the check. But this may cause the list to become
+corrupt after `DO_DELETE` (especially `chemical_head`, which is bad because we
+wouldn't be able to make more chemicals) I don't really want to screw up the
+linked list so quickly, because I might need more chemicals in the future. And
+we can also do better than that!
 
-So, the long and tedious way is to construct a fake linked list using more `msg_msg` structs, and eventually freeing the
-one in the middle of our list. This way, we can guarantee that the check passes during the free since it only checks the
-adjacent elements in the list. This means dealing with more fake chemicals, but we don't need to do it via UAF anymore.
-We can just directly link our UAF chemical with the other fake chemicals via `chemical.fd` and `chemical.bk`, and place
-our fake chemicals elsewhere! This is a lot easier once we manage get our leaks, which we unfortunately don't have yet.
+So, the long and tedious way is to construct a fake linked list using more
+`msg_msg` structs, and eventually freeing the one in the middle of our list.
+This way, we can guarantee that the check passes during the free since it only
+checks the adjacent elements in the list. This means dealing with more fake
+chemicals, but we don't need to do it via UAF anymore. We can just directly link
+our UAF chemical with the other fake chemicals via `chemical.fd` and
+`chemical.bk`, and place our fake chemicals elsewhere! This is a lot easier once
+we manage get our leaks, which we unfortunately don't have yet.
 
 ### Leaking more `msg_msg`
 
-Recall that `msg_msg` had the `fd` and `bk` pointers as well? These are used to point to the next and prev `msg_msg` in
-the same queue, implementing the doubly-linked list. These are ordered by time of creation, so if I create 2 `msg_msg`
-like this:
+Recall that `msg_msg` had the `fd` and `bk` pointers as well? These are used to
+point to the next and prev `msg_msg` in the same queue, implementing the
+doubly-linked list. These are ordered by time of creation, so if I create 2
+`msg_msg` like this:
 
 ```c
 int queue = msgget(IPC_PRIVATE, 0666 | IPC_CREAT);
@@ -1056,43 +1113,55 @@ We can see that the `msg_msg` with `buf1` will have `msg_msg.fd` pointing to the
 `chemical.name`, as it allows us to leak the address of the previous and next
 `msg_msg` in the queue.
 
-Now, we can use `msg_msg.fd` to leak subsequent `msg_msg` structs and "cascade" down the `msg_msg` linked list, fixing
-the fake `chemical` linked list as we go along.
+Now, we can use `msg_msg.fd` to leak subsequent `msg_msg` structs and "cascade"
+down the `msg_msg` linked list, fixing the fake `chemical` linked list as we go
+along.
 
-Basically, after spraying `kmalloc-cg-256` to cover UAF object, we spray another round of `msg_msg_2` in
-`kmalloc-cg-512` over the same queues. For each queue, `msg_msg_1.fd` will now point to the new `msg_msg_2` in
-`kmalloc-cg-512`. By leaking this pointer, we have a reference pointer to where our next fake `chemical` can be. Knowing
-the `idx` of the specific queue containing our UAF object, we can re-populate the fields of the UAF chemical, by doing
-`msgrcv` on that particular queue and freeing `msg_msg_1` in `kmalloc-cg-256`, then spraying a new `msg_msg_1_fixed` on
-`kmalloc-cg-256`, reclaiming the original `msg_msg_1` address. (note the need to spray, as during the process of
-allocating, cache randomization may change the cache we're allocating in) Eventually, `msg_msg_1_fixed` will overlap
-with the UAF object again, fixing the chemical in-place.
+Basically, after spraying `kmalloc-cg-256` to cover UAF object, we spray another
+round of `msg_msg_2` in `kmalloc-cg-512` over the same queues. For each queue,
+`msg_msg_1.fd` will now point to the new `msg_msg_2` in `kmalloc-cg-512`. By
+leaking this pointer, we have a reference pointer to where our next fake
+`chemical` can be. Knowing the `idx` of the specific queue containing our UAF
+object, we can re-populate the fields of the UAF chemical, by doing `msgrcv` on
+that particular queue and freeing `msg_msg_1` in `kmalloc-cg-256`, then spraying
+a new `msg_msg_1_fixed` on `kmalloc-cg-256`, reclaiming the original `msg_msg_1`
+address. (note the need to spray, as during the process of allocating, cache
+randomization may change the cache we're allocating in) Eventually,
+`msg_msg_1_fixed` will overlap with the UAF object again, fixing the chemical
+in-place.
 
-But what should we update in `msg_msg_1_fixed`? We must make `chemical.fd` point to the next fake `chemical` at the
-leaked address. This way, the chemical linked list will consist of 1 completely valid (in terms of linked list) chemical
-which is our UAF object. While the 2nd chemical is not yet valid, we can `DO_READ` on it now, giving us another leak
-which we can use, allowing us to repeat the above steps to fix itself and point to the 3rd object, and so on.
+But what should we update in `msg_msg_1_fixed`? We must make `chemical.fd` point
+to the next fake `chemical` at the leaked address. This way, the chemical linked
+list will consist of 1 completely valid (in terms of linked list) chemical which
+is our UAF object. While the 2nd chemical is not yet valid, we can `DO_READ` on
+it now, giving us another leak which we can use, allowing us to repeat the above
+steps to fix itself and point to the 3rd object, and so on.
 
 This is what it's gonna look like after fixing, for now:
 
 ![Linked list initial](@images/2024/lnc-2024/free-list-0.png)
 
-Why use different chunk sizes for each `msg_msg`? It's a lot easier to pinpoint an address when spraying a size won't
-accidentally overwrite my known pointer. Also, it doesn't actually matter where `fulfill.fd` points to, cos our program
+Why use different chunk sizes for each `msg_msg`? It's a lot easier to pinpoint
+an address when spraying a size won't accidentally overwrite my known pointer.
+Also, it doesn't actually matter where `fulfill.fd` points to, cos our program
 will never actually check that in the subsequent exploit.
 
-We now have a good linked list! Attacker chunk can be freed, which will link UAF object and fulfill chunk, without
-severely messing up the linked list or failing any checks. But we still haven't decided what `chem.note_addr` should be!
+We now have a good linked list! Attacker chunk can be freed, which will link UAF
+object and fulfill chunk, without severely messing up the linked list or failing
+any checks. But we still haven't decided what `chem.note_addr` should be!
 
 ## Step 4: Arbitrary free
 
-As noted earlier, `chem.note_addr` gives us arbitrary free when deleting the chemical. What we want right now is to
-upgrade our UAF from just `kmalloc-cg-256` to any cache we want, becoming an arbitrary free. So a good idea would be to
-make this point to a vulnerable struct of our choice. But what struct to choose? 
+As noted earlier, `chem.note_addr` gives us arbitrary free when deleting the
+chemical. What we want right now is to upgrade our UAF from just
+`kmalloc-cg-256` to any cache we want, becoming an arbitrary free. So a good
+idea would be to make this point to a vulnerable struct of our choice. But what
+struct to choose?
 
 ### `tty_struct`
 
-I found lots of resources on how to exploit `tty_struct` for RIP control. Below is the struct layout:
+I found lots of resources on how to exploit `tty_struct` for RIP control. Below
+is the struct layout:
 
 ```c
 struct tty_struct {
@@ -1107,7 +1176,8 @@ struct tty_struct {
 } __randomize_layout
 ```
 
-As we can see, our target is `tty_struct.ops`, which we need to craft a fake vtable for.
+As we can see, our target is `tty_struct.ops`, which we need to craft a fake
+vtable for.
 
 ```c
 struct tty_operations {
@@ -1132,8 +1202,8 @@ struct tty_operations {
 } __randomize_layout;
 ```
 
-I didn't actually write an exploit for this, but at first glance it seems possible. In my exploit, I targeted
-`pipe_buffer` for RIP control instead.
+I didn't actually write an exploit for this, but at first glance it seems
+possible. In my exploit, I targeted `pipe_buffer` for RIP control instead.
 
 (edit: Kaligula mentioned that `tty_struct` is allocated using `GFP_KERNEL`, so
 it's actually not possible as it'll go into the `kmalloc-256` cache)
@@ -1203,7 +1273,7 @@ comes into play again. Right now, we've used up `cg_256_msg_msg.fd` and
 we actually haven't used either `cg_256_msg_msg.bk` or `cg_1k_msg_msg.fd`. First
 things first, to separate our 3rd fake chemical (which uses `kmalloc-cg-1k`
 already) from our target struct, we should change the 3rd chemical's cache to
-`kmalloc-cg-2k` to avoid any potential overlap.  Then, we can spray
+`kmalloc-cg-2k` to avoid any potential overlap. Then, we can spray
 `kmalloc-cg-1k` with `msg_msg` before the spray for `kmalloc-cg-256`, such that
 `cg_256_msg_msg.bk` will point to `kmalloc-cg-1k`, thus giving us our leak.
 Then, we can fix the attacker chemical with the leaked address at `note_addr`.
@@ -1276,7 +1346,7 @@ operations to setup fields...)
 
 Anyway, we see that `pipe_buf.ops` actually aligns nicely with `msg_msg.mtype`.
 Since we can control `mtype`, can't we use this to control `pipe_buf.ops` and
-win? 
+win?
 
 Unfortunately, not quite for 2 reasons. Firstly, when I tried to trigger the RIP
 control by releasing the `pipe_buf`, it seems that it sees the other fields in
@@ -1364,7 +1434,7 @@ kheap leak.
 
 Now that our `pipe_buf` is set up, we can start planning our ROP chain to priv
 escalate! We will be using `ops.release` to control RIP, which is called when
-`pipe_buf` is closed. 
+`pipe_buf` is closed.
 
 ```c
 void (*release)(struct pipe_inode_info *, struct pipe_buffer *);
@@ -1453,7 +1523,7 @@ Then because of KPTI, we need to jump to our shell function safely. In this
 version of kernel, the usual gadget
 `swapgs_restore_regs_and_return_to_usermode+22` is slightly different, so I
 can't really use it. So we need `swapgs ; ret` and `iretq ; ret` gadgets.
-ROPgadget couldn't locate these, but I used `objdump -d vmlinux` to find them. 
+ROPgadget couldn't locate these, but I used `objdump -d vmlinux` to find them.
 
 Also, I don't actually know how to return properly to userland from `iretq` cos
 I keep getting SIGSEGV (after successfully pivoting back to userland). But
@@ -1690,7 +1760,7 @@ int main() {
       // after replace chem will become timerfd, but also keeps reference in chem head
       puts("[+] doing uaf");
       chem_insert(0x3, 0x4, 0x30, buf0, buf1);
-      chem_replace(0x5, 0x6, 0, 0xffffffffffffffff, buf0, buf1); 
+      chem_replace(0x5, 0x6, 0, 0xffffffffffffffff, buf0, buf1);
       puts("[+] uaf done");
     }
     timer_fds[i] = timerfd_create(CLOCK_REALTIME, 0);
@@ -1906,7 +1976,7 @@ int main() {
   off += 5;
   rop_chain[off++] = pop_rdi;
   rop_chain[off++] = init_task;
-  rop_chain[off++] = prepare_kernel_cred; 
+  rop_chain[off++] = prepare_kernel_cred;
   // because of the new change requiring us to pass in the init_task struct in rdi
   // we don't need to get the return value in rax from prepare_kernel_cred anymore
   // so no need to try and mov rdi, rax
@@ -1969,8 +2039,8 @@ p.sendlineafter(b"$", b"base64 -d expl > exploit; chmod +x exploit")
 p.interactive()
 ```
 
-Note: I ran it with `python3 solve.py NOTERM` because the VM would output annoying carriage returns that cleared the
-output.
+Note: I ran it with `python3 solve.py NOTERM` because the VM would output
+annoying carriage returns that cleared the output.
 
 ![FLAGGG](@images/2024/lnc-2024/cheminv.png)
 

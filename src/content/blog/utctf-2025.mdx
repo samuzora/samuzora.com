@@ -254,7 +254,7 @@ arr2.confuse()
 ## `fakeobj` to arb read/write
 
 Now, we need to find a target object that we want to forge, which should upgrade
-our primitive to arb r/w. The most commonly-used object is `ArrayBuffer{:js}`, because
+our primitive to arb r/w. The most commonly-used object is `ArrayBuffer`, because
 in non-sandboxed mode, it has a 64-bit unsandboxed pointer allocated on the
 binary's actual heap. This is one of the easiest ways to escape the V8 sandbox
 and start writing stuff to get our RCE. To create such a buffer and do
@@ -265,7 +265,7 @@ let arraybuf = new ArrayBuffer(8)
 let dataview = new DataView(arraybuf)
 ```
 
-Let's inspect the memory layout of the `ArrayBuffer{:js}`:
+Let's inspect the memory layout of the `ArrayBuffer`:
 
 ```js
 let a = new ArrayBuffer(8)
@@ -333,7 +333,7 @@ hence managed to do ROP.
 
 ### wasm RWX technique
 
-When creating a `WebAssembly.Instance{:js}`, the V8 engine will allocate an rwx
+When creating a `WebAssembly.Instance`, the V8 engine will allocate an rwx
 page and compile the WebAssembly into actual instructions to be executed. The
 idea is that the page is left as rwx, and hence if we can leak the address of
 this page, we can write shellcode to it, then call the function to get a shell.
@@ -496,11 +496,11 @@ console.log("[*] heap pointer: 0x" + heap_ptr.toString(16))
 ```
 
 Wow, both a stack leak and a libc leak! Even better, we have a convenient pie
-leak at the stack leak should we choose to use it. I soon realized that the
-libc leak from the `[35mmain_arena[0m{:ansi}` address was pretty unreliable
-as the chunks kept updating every time I do something in the script. The stack
-leak, however, is actually part of the chunk that we leaked, and so is much more
-reliable. Let's leak stack and pie via the `fakeobj` primitive.
+leak at the stack leak should we choose to use it. I soon realized that the libc
+leak from the `mmain_arena` address was pretty unreliable as the chunks kept
+updating every time I do something in the script. The stack leak, however, is
+actually part of the chunk that we leaked, and so is much more reliable. Let's
+leak stack and pie via the `fakeobj` primitive.
 
 ```js
 stack_leak = heap_ptr + 0x48
@@ -526,7 +526,7 @@ console.log("[*] pie base: 0x" + pie_base.toString(16))
 ```
 
 Now, a candidate stack target I had in mind was the saved rip at
-`__libc_start_call_main{:c}`. I tested by overwriting the value manually in GDB in both
+`__libc_start_call_main`. I tested by overwriting the value manually in GDB in both
 `--shell` and regular mode, and in both cases the program tries to return to my
 overwritten address, so this is definitely a viable write.
 

@@ -230,8 +230,8 @@ _wide_data->_wide_vtable = _wide_data - 0x68; // <ptr to ptr to system> - 0x68 a
 ### Another variant
 
 Sometimes, we don't have the liberty to trigger exit. But we can simply shift
-the offset of the vtable to call `_IO_wfile_overflow{:c}` when it tries to call
-`_IO_wfile_xsputn{:c}`. This means that simply printing to the file will trigger
+the offset of the vtable to call `_IO_wfile_overflow` when it tries to call
+`_IO_wfile_xsputn`. This means that simply printing to the file will trigger
 the payload!
 
 For convenience, the below payload can be used to execute this variant, fully

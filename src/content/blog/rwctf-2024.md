@@ -28,7 +28,7 @@ look.
 
 ## Part 1: SQLi
 
-```java
+```java collapse={24-47}
 @RequestMapping({"/login"})
 public String doLogin(HttpServletRequest request, Model model, HttpSession session) throws Exception {
     String username = request.getParameter("username");
@@ -83,7 +83,7 @@ public String doLogin(HttpServletRequest request, Model model, HttpSession sessi
 
 waw SQLi too ez
 
-```java
+```java collapse={3-109}
 private static List<String> getBlackList() {
     List<String> black = new ArrayList<>();
     black.add("SELECT");
@@ -201,12 +201,12 @@ nvm their blacklist has like 1000 words
 
 My goal is just to login as admin. The way their login is implemented is such
 that it queries the user's password and compares it server-side, so I can't
-simply do the 1=1 exploit. Usually I would do `' union select 1, 'asdf` but
-both `union` and `select` are blocked. I tried putting null bytes and surprisingly
+simply do the 1=1 exploit. Usually I would do `' union select 1, 'asdf` but both
+`union` and `select` are blocked. I tried putting null bytes and surprisingly
 got an error (`insufficient data left in message`) from the DB connector, so I
 thought I was going somewhere (apparently not). 
 
-```sql
+```
 ...un%00ion se%00lect 1, 'asdf
 ```
 

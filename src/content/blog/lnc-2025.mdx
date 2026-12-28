@@ -247,11 +247,11 @@ def perform_heap_leak():
     p.sendline(payload)
 ```
 
-In `create_freed_chunks(){:python}`, we create a really long string of length
+In `create_freed_chunks()`, we create a really long string of length
 0x510. This string will be freed since its type doesn't match the cJSON_Number
 type. We'll be using this for our UAF.
 
-Between `create_freed_chunks(){:python}` and `perform_heap_leak(){:python}`,
+Between `create_freed_chunks()` and `perform_heap_leak()`,
 let's inspect the heap state.
 
 ```ansi
@@ -306,7 +306,7 @@ def perform_heap_leak():
     p.sendline(payload)
 ```
 
-In `perform_heap_leak(){:python}`, we allocate a string that is larger than the
+In `perform_heap_leak()`, we allocate a string that is larger than the
 unsorted chunk, which triggers `malloc_consolidate` coalescing all our chunks
 together. This chunk is immediately freed, which returns it back to the
 coalesced chunk, forming a chunk of size 0xa30.
@@ -322,7 +322,7 @@ Size: 0xa30 (with flag bits: 0xa31)
 Now, we allocate a string that is just short enough such that the remainder
 chunk starts exactly at valuestring-0x10 of our UAF string (which was the 0x50
 fastbin chunk from earlier), causing main_arena pointer to be placed at
-`uaf->valuestring{:c}`. Since we also did the `view_feedback` action when
+`uaf->valuestring`. Since we also did the `view_feedback` action when
 writing to our UAF, the JSON object will be immediately printed, with our UAF
 object now a JSON string pointing to main_arena, with its contents being a heap
 leak. Additionally, since we can now control the next pointer of the UAF object,
@@ -568,8 +568,8 @@ case CREATE_SECRET_MESSAGE: {
 ```
 
 The kernel module is quite simple. We can store a secret message of `size <=
-0x400{:c}` (it's a `uint16_t{:c}` array so actual size is up to 0x800). The
-message is allocated with `GFP_KERNEL_ACCOUNT{:c}`, so it will be placed in cg
+0x400` (it's a `uint16_t` array so actual size is up to 0x800). The
+message is allocated with `GFP_KERNEL_ACCOUNT`, so it will be placed in cg
 caches.
 
 ```c
@@ -604,7 +604,7 @@ case WRITE_SECRET_MESSAGE: {
 
 When writing to the message, we have a 2-byte null-byte heap overflow which we
 can use to overwrite important objects that are allocated in cg caches. One such
-object that comes to mind is the `struct pipe_buffer{:c}` object.
+object that comes to mind is the `struct pipe_buffer` object.
 
 ```c
 struct pipe_buffer {
@@ -616,20 +616,20 @@ struct pipe_buffer {
 };
 ```
 
-Allocated in `kmalloc-cg-1k`, it has a `struct page{:c}` pointer at the very
+Allocated in `kmalloc-cg-1k`, it has a `struct page` pointer at the very
 start of the struct which can be overwritten with the 2 null bytes. This will
-change the pointer from something like `0xffffea00002a4fc0{:c}` to
-`0xffffea00002a0000{:c}`, which may end up overlapping with another `struct
-page{:c}` if we're lucky (or if we spray enough).
+change the pointer from something like `0xffffea00002a4fc0` to
+`0xffffea00002a0000`, which may end up overlapping with another `struct
+page` if we're lucky (or if we spray enough).
 
-## `struct page{:c}` and `struct pipe_buffer{:c}`
+## `struct page` and `struct pipe_buffer`
 
 We know that `pipe_buffer` is used to link 2 file descriptors
 together, such that we can write to one and read from the other. It does so
-through `struct page{:c}`, which tracks and manage references to a physical
+through `struct page`, which tracks and manage references to a physical
 memory page. The underlying physical page is what we are writing to and reading
 from in the `pipe_buffer`. Initially, when allocated via creation of
-`pipe_buffer`, the `struct page{:c}` looks like this:
+`pipe_buffer`, the `struct page` looks like this:
 
 ```ansi
 [1m[32mgef> [0mx/8gx 0xffffea0000247540
@@ -639,7 +639,7 @@ from in the `pipe_buffer`. Initially, when allocated via creation of
 [34m0xffffea0000247570[39m:     0x00000001ffffffff      0xffff88800716ca82
 ```
 
-The steps to manually convert a `struct page{:c}` into a physical address are
+The steps to manually convert a `struct page` into a physical address are
 very complicated, but basically this macro is used:
 
 ```c
@@ -654,8 +654,8 @@ here](https://litux.nl/mirror/kerneldevelopment/0672327201/ch11lev1sec1.html).
 
 For our purposes, it isn't very important to resolve the physical address anyway
 because we can't access it via gdb unless it has a virtual address mapped to it,
-which isn't the case for `pipe_buffer`'s `struct page{:c}`, as it's
-mapped with `GFP_HIGHUSER{:c}` in `pipe_write(){:c}`, and high addresses don't
+which isn't the case for `pipe_buffer`'s `struct page`, as it's
+mapped with `GFP_HIGHUSER` in `pipe_write()`, and high addresses don't
 have a permanent virtual mapping in kernel according to the documentation linked
 above.
 
@@ -687,38 +687,38 @@ can translate a `struct page *` to a virtual address. (also `page2phys`,
 `virt2page` and `phys2page`). Using this, we can resolve the virtual address of
 the page and view its contents.
 
-## `struct page{:c}` and the SLUB allocator
+## `struct page` and the SLUB allocator
 
-`struct page{:c}` is also used by the SLUB allocator to maintain a slab cache,
+`struct page` is also used by the SLUB allocator to maintain a slab cache,
 from which it allocates objects (or nodes). A slab, like `kmalloc-cg-1k`, refers
 to the higher-order allocation used to hold a group of same-sized objects, and a
 slab cache is a linked list of slabs that are all used for a certain size/type
-of object. Allocations from `kmalloc(){:c}` or `kmem_alloc_cache(){:c}` follow
+of object. Allocations from `kmalloc()` or `kmem_alloc_cache()` follow
 this pipeline when looking for a suitable slab in the slab cache:
 
 1. Check the active slab if it has free nodes (aka the lockless freelist) -
   this is the fast path allocation.
-2. If the active slab is full, `__slab_alloc(){:c}` is called, where we check
+2. If the active slab is full, `__slab_alloc()` is called, where we check
   if we have any partial slabs. If a partial slab is found, we make
   this slab the new active slab, and allocate an object from here.
 3. If there are no partial slabs, then we need to create a new slab by
-  allocating a new page. This is done via `new_slab(){:c}` which eventually
-  calls `alloc_page(){:c}`, getting a page from the buddy allocator.
+  allocating a new page. This is done via `new_slab()` which eventually
+  calls `alloc_page()`, getting a page from the buddy allocator.
 
-(All this logic can be found starting from `__slab_alloc_node(){:c}`)
+(All this logic can be found starting from `__slab_alloc_node()`)
 
 ---
 
 Now we know that a free page from `pipe_buffer` can be allocated for the SLUB
 allocator, the possibilities are endless! If we have a UAF on a `pipe_buffer`'s
-`struct page{:c}`, we can get the kernel to return the freed page for any object
+`struct page`, we can get the kernel to return the freed page for any object
 we wish, and then overwrite the objects allocated in our victim page using the
 `pipe_buffer`.
 
 ## Exploit plan
 
-Our plan is to spray `struct file{:c}` objects onto the victim page, and
-overwrite `file->fmode_t{:c}`, which will then allow us to change the
+Our plan is to spray `struct file` objects onto the victim page, and
+overwrite `file->fmode_t`, which will then allow us to change the
 permissions for that file. This will allow us to write to something sensitive
 like `/etc/passwd`, and we can then set the root password to something we know.
 
@@ -764,8 +764,8 @@ struct file {
   __attribute__((aligned(4)));  /* lest something weird decides that 2 is OK */
 ```
 
-We know that `struct file{:c}` objects are allocated in the `filp` cache, based
-on the allocation path in `alloc_empty_file(){:c}`:
+We know that `struct file` objects are allocated in the `filp` cache, based
+on the allocation path in `alloc_empty_file()`:
 
 ```c
 // called from alloc_file
@@ -791,8 +791,8 @@ void __init files_init(void)
 }
 ```
 
-So what we want is to free the `pipe_buffer`'s `struct page{:c}`, and then
-allocate a filp `struct page{:c}` onto the victim page.
+So what we want is to free the `pipe_buffer`'s `struct page`, and then
+allocate a filp `struct page` onto the victim page.
 
 ## Pre-setup
 
@@ -830,7 +830,7 @@ that opening files later will most likely trigger the allocation of a new page.
 Lastly, we spray `pipe_buffers` and insert the secret message inside the spray.
 In theory, the more `pipe_buffers` we spray, the higher chance we have for the
 exploit to succeed, since it's more likely for a `pipe_buffer`'s `struct
-page{:c}` to be found at 0xXXXXXXXX0000. Strangely, it seems like if we spray
+page` to be found at 0xXXXXXXXX0000. Strangely, it seems like if we spray
 too many `pipe_buffers`, the secret message has a lower chance to be allocated
 right before a `pipe_buffer` object, which causes the entire OOB to fail in the
 first place.
@@ -862,14 +862,14 @@ assert(close(pipe_buf_fds[original][0]) != -1);
 assert(close(pipe_buf_fds[original][1]) != -1);
 ```
 
-Now, we target the `struct page{:c}` pointer with the oob write. After doing so,
+Now, we target the `struct page` pointer with the oob write. After doing so,
 we need a way to identify which `pipe_buffer` has been overwritten, and which
 `pipe_buffer`'s page it is now pointing to. In the initial spray, we wrote the
 index of the `pipe_buffer` to the start of the page. If we compare this index
 against the actual index in our code, we can then identify both the victim and
 original `pipe_buffer`.
 
-Lastly, to free the `struct page{:c}`, we simply close both fds of the original
+Lastly, to free the `struct page`, we simply close both fds of the original
 `pipe_buffer`. Now, the freed page should look like this:
 
 ```ansi
@@ -881,9 +881,9 @@ Lastly, to free the `struct page{:c}`, we simply close both fds of the original
 ```
 
 with fd and bk pointers to the freelist of pages. We still have reference to
-this `struct page{:c}` via the victim `pipe_buffer`, giving us our UAF.
+this `struct page` via the victim `pipe_buffer`, giving us our UAF.
 
-## Attacking `struct file{:c}`
+## Attacking `struct file`
 
 ```c
 // now we have page-level uaf via victim
@@ -916,10 +916,10 @@ for (int i = 0; i < final_file_spray; i++) {
 }
 ```
 
-Before we spray the `struct file{:c}` again, we want to make the cursor of the
-victim `pipe_buf` point to the start of a potential `struct file{:c}` - which
+Before we spray the `struct file` again, we want to make the cursor of the
+victim `pipe_buf` point to the start of a potential `struct file` - which
 means it should be 0xc0 from the start of the page, pointing to the 2nd node of
-the filp cache since the size of `struct file{:c}` is 0xc0.
+the filp cache since the size of `struct file` is 0xc0.
 
 After this, we can spray a few more files to make sure the UAF page is allocated
 by buddy, and the slab's 2nd node is also allocated by SLUB. The page now looks
@@ -991,9 +991,9 @@ victim `pipe_buf`. Before the write, the `file` looks like this:
 [34m0xffff88801f0b6170[39m:     0xffffffffffffffff      0x0000000000000000
 ```
 
-The value of `file->f_mode{:c}` is `0x084a801d{:c}`. Both `FMODE_WRITE` (1 \<\< 1)
+The value of `file->f_mode` is `0x084a801d`. Both `FMODE_WRITE` (1 \<\< 1)
 and `FMODE_CAN_WRITE` (1 \<\< 18) are set to 0, which will fail the following
-checks in `vfs_write(){:c}`:
+checks in `vfs_write()`:
 
 ```c
 ssize_t vfs_write(struct file *file, const char __user *buf, size_t count,
@@ -1010,10 +1010,10 @@ ssize_t vfs_write(struct file *file, const char __user *buf, size_t count,
 ```
 
 Our write primitive should set the value to `0x084a80d | FMODE_WRITE |
-FMODE_CAN_WRITE{:c}`, which is `0x84e801f{:c}`.
+FMODE_CAN_WRITE`, which is `0x84e801f`.
 
 To see if this succeeds, we simply try to write to every single file that we've
-opened, and if `write(){:c}` doesn't return -1, we would have successfully
+opened, and if `write()` doesn't return -1, we would have successfully
 written to the file. If so, `/etc/passwd` will already be overwritten, and we
 can exit the program and login as root!
 

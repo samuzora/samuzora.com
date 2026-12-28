@@ -40,7 +40,7 @@ mental model regarding the challenge it's quite easy to reason about.
 
 Since a word can refer to another word, it is necessary for the challenge to
 remember how many words have references to some word that's about to be deleted.
-The definition for a word has the `referenced_by{:c}` field to keep track of
+The definition for a word has the `referenced_by` field to keep track of
 this:
 
 ```c
@@ -60,8 +60,8 @@ causing a UAF.
 
 The challenge also kindly gives us the address of a win function. The win
 function is a wrapper around system and it takes in one argument that is passed
-to system. Therefore, we just need to figure out how to overwrite the `code{:c}`
-function pointer of a UAF word, and how to control the content at `*param{:c}`.
+to system. Therefore, we just need to figure out how to overwrite the `code`
+function pointer of a UAF word, and how to control the content at `*param`.
 
 ## Freed chunks
 
@@ -94,8 +94,8 @@ This might not work in all cases. Use `help set resolve-heap-via-heuristic` for 
 ```
 
 We can infer that the 0x20 chunk is for the name, and the 2 0x30 chunks are the
-`dict_t{:c}` and `word_t{:c}` types respectively. 0x90 is the param field. Let's
-take a look at the `word_t{:c}` chunk.
+`dict_t` and `word_t` types respectively. 0x90 is the param field. Let's
+take a look at the `word_t` chunk.
 
 ```ansi
 [22;1;32mpwndbg> [22;39mtel 0x555555560920
@@ -110,7 +110,7 @@ take a look at the `word_t{:c}` chunk.
 ```
 
 If we allocate a name onto this 0x30 chunk, then we can overwrite the
-`docol{:c}` function pointer to the win function, and then overwrite the 0x90
+`docol` function pointer to the win function, and then overwrite the 0x90
 param chunk to become /bin/sh. Now we just need to figure out the feng shui to
 do this!
 
@@ -169,7 +169,7 @@ p.sendline(b"forget " + b"a"*0x79)
 ```
 
 Note that for the 0x90 name, we need to use a size smaller than 0x80 because the
-maximum token size that `expect_token{:c}` can read is 0x7f characters.
+maximum token size that `expect_token` can read is 0x7f characters.
 
 Now, on allocating 2 0x90 words, the new state of the freelists is:
 

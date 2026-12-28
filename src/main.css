@@ -149,6 +149,7 @@ a:hover {
     h1, h2, h3, h4, h5, h6 {
         font-weight: 0;
         color: var(--second-text-color);
+        margin-bottom: 1rem;
     }
 
     h1 {
@@ -203,22 +204,13 @@ a:hover {
       * for block, figure wraps the entire pre, in which there are lines of code
     **/
 
+    .expressive-code {
+        padding: 1rem 0;
+    }
+
     code {
         font-family: "Ubuntu Mono", monospace;
         font-weight: 500;
-    }
-
-    [data-rehype-pretty-code-figure] {
-        @apply my-5;
-    }
-
-    [data-rehype-pretty-code-title] {
-        overflow-x: hidden;
-        @apply bg-zinc-700 text-zinc-200 py-2 px-3 font-semibold text-sm;
-    }
-
-    [data-rehype-pretty-code-caption] {
-        @apply bg-zinc-700 text-zinc-200 py-2 px-3 text-xs text-center;
     }
 
     pre {
@@ -226,7 +218,6 @@ a:hover {
     }
 
     pre {
-        background: var(--code-bg) !important;
         @apply py-3 border border-[--secondary-bg];
     }
 
@@ -234,56 +225,9 @@ a:hover {
         padding: 0;
     }
 
-    pre [data-line] {
-        line-height: 1.2rem;
-        @apply px-4 border-l-2 border-l-transparent;
-    }
-
     code {
         padding: 4px;
         font-size: 0.8em;
-        background: var(--code-bg) !important;
-    }
-
-    span[data-rehype-pretty-code-figure] {
-        overflow-wrap: break-word;
-    }
-
-    code[data-line-numbers] {
-        counter-reset: line;
-    }
-
-    code[data-line-numbers] > [data-line]::before {
-        counter-increment: line;
-        content: counter(line);
-
-        /* Other styling */
-        display: inline-block;
-        width: 0.50rem;
-        margin-right: 1rem;
-        text-align: right;
-        color: rgba(115,138,148,.4);
-    }
-
-    code[data-line-numbers-max-digits="2"] > [data-line]::before {
-        width: 1rem;
-    }
-
-    code[data-line-numbers-max-digits="3"] > [data-line]::before {
-        width: 1.50rem;
-    }
-
-    code[data-line-numbers-max-digits="4"] > [data-line]::before {
-        width: 2rem;
-    }
-
-    [data-highlighted-line] {
-        background: rgba(115,138,148,.4);
-    }
-
-    [data-highlighted-chars] {
-        @apply rounded-sm border-2 border-[--primary-color];
-        background: var(--primary-color-transparent-60);
     }
 
     a {
@@ -408,10 +352,6 @@ a:hover {
         tr:last-child {
             border-bottom: none;
         }
-
-        /* tr:nth-child(2n) { */
-        /*     background-color: var(--secondary-bg); */
-        /* } */
     }
 
     mjx-container {

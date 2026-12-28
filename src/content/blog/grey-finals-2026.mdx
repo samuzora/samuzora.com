@@ -116,10 +116,10 @@ index 254cd9a..3bb2462 100644
  };
 ```
 
-We define a new method on the `PyDictObject{:c}`, which simply decrements
-`ma_keys->dk_log2_index_bytes{:c}` by one, and then shifts the `dk_entries{:c}` array to
+We define a new method on the `PyDictObject`, which simply decrements
+`ma_keys->dk_log2_index_bytes` by one, and then shifts the `dk_entries` array to
 the position it should be in after the decrement. Let's explore how the
-`PyDictObject{:c}` and `PyDictKeysObject{:c}` are represented in cpython.
+`PyDictObject` and `PyDictKeysObject` are represented in cpython.
 
 # Exploring the structs
 
@@ -130,7 +130,7 @@ the position it should be in after the decrement. Let's explore how the
 > DICT_KEYS_SPLIT stores the dk_entries array separately from the
 > PyDictKeysObject.
 
-The `PyDictObject{:c}` has the following fields:
+The `PyDictObject` has the following fields:
 
 ```c
 typedef struct {
@@ -158,7 +158,7 @@ typedef struct {
 } PyDictObject;
 ```
 
-And `ma_keys{:c}` is a `PyDictKeysObject{:c}`, which has the following structure:
+And `ma_keys` is a `PyDictKeysObject`, which has the following structure:
 
 ```c
 /* See dictobject.c for actual layout of DictKeysObject */
@@ -203,7 +203,7 @@ struct _dictkeysobject {
 };
 ```
 
-`dk_indices{:c}` consists of the hash table and the actual array of elements,
+`dk_indices` consists of the hash table and the actual array of elements,
 as illustrated in `Objects/dictobject.c`:
 
 ```
@@ -267,7 +267,7 @@ looks like in memory.
 ```
 
 As we can see, the hash table at address 0x7f7dee762350 is adjacent to the array
-of `PyDictKeyEntry{:c}`. And each `PyDictKeyEntry{:c}` has the following structure:
+of `PyDictKeyEntry`. And each `PyDictKeyEntry` has the following structure:
 
 ```c
 typedef struct {
@@ -285,10 +285,10 @@ singleton object for 123.
 Now, how does the hash table work? From the example above, we see that indices
 1, 2 and 3 of the hash table correspond to the values 0, 1 and 2. We can make an
 educated guess: the hash of the key is used to index the hash table, and obtain
-a value that will be used to index the `dk_entries{:c}` array.
+a value that will be used to index the `dk_entries` array.
 
 This is indeed the case, as we can see in the implementation of
-`find_empty_slot{:c}`, which is used during insertion to, well, find an empty
+`find_empty_slot`, which is used during insertion to, well, find an empty
 slot:
 
 ```c
@@ -347,7 +347,7 @@ dictkeys_get_index(const PyDictKeysObject *keys, Py_ssize_t i)
 }
 ```
 
-The `DK_MASK{:c}` macro is used to ensure that the computed hash that will be
+The `DK_MASK` macro is used to ensure that the computed hash that will be
 used to index the hash table is capped to the size of the hash table. So, if we
 were inserting a key 0x9 into our dictionary, the computed index would be at
 index 1 of the hash table. Let's demonstrate this with a dictionary like such:
@@ -377,9 +377,9 @@ The layout in memory:
 ```
 
 Indeed, we see the value 0x2 at index 0x1 of the hash table, and in
-`dk_entries{:c}` we also see the 0x9 `PyDictKeyEntry{:c}` element at index 0x2.
+`dk_entries` we also see the 0x9 `PyDictKeyEntry` element at index 0x2.
 
-Notice also the `PERTURB_SHIFT{:c}` operation in `find_empty_slot{:c}`. This
+Notice also the `PERTURB_SHIFT` operation in `find_empty_slot`. This
 operation is necessary because of the very high likelihood for collisions when
 inserting into the hash table (for a hash table of size 8, we literally only
 have 8 possible slots to place a key into). The way the perturbation is
@@ -435,8 +435,8 @@ calculated is quite interesting - see the comments below, from
 So using this perturbation algorithm, a given hash is guaranteed to visit every
 index in the hash table exactly once before looping. During lookup, every time
 the index lands on an occupied slot, we will compare the actual hash of the
-`PyDictKeyEntry{:c}` to verify whether we've actually found the correct index or
-if it's just a collision. When we land on an empty slot (`DKIX_EMPTY{:c}` aka
+`PyDictKeyEntry` to verify whether we've actually found the correct index or
+if it's just a collision. When we land on an empty slot (`DKIX_EMPTY` aka
 0xff), we terminate the lookup and return KeyError as there are no further
 keys down the perturbation chain.
 
@@ -444,17 +444,17 @@ There's a small problem here: what if one of the keys in the middle of the
 perturbation chain was deleted? We cannot terminate the lookup in that case, as
 the keys further down the chain would then be unreachable. To differentiate a
 slot that was never occupied before from a slot that was previously occupied, we
-have another marker value, `DKIX_DUMMY{:c}` aka 0xfe. So, when a key is deleted,
+have another marker value, `DKIX_DUMMY` aka 0xfe. So, when a key is deleted,
 instead of changing the index in the hash table to 0xff, we change it to 0xfe,
 which indicates to the lookup that there once was a key here, and there could be
 further keys down the chain, so we should not terminate the lookup.
 
 Another caveat for lookup: if every entry in the hash table is occupied, a
 lookup for a non-existent key will never terminate, since the termination
-condition is when it lands on `DKIX_EMPTY{:c}`. To prevent this, the hash table
-can never be allowed to fill up completely, ie. `dk_usable + dk_nentries{:c}`
+condition is when it lands on `DKIX_EMPTY`. To prevent this, the hash table
+can never be allowed to fill up completely, ie. `dk_usable + dk_nentries`
 must be smaller than the actual capacity of the dictionary. This is defined in
-the `USABLE_FRACTION{:c}` macro:
+the `USABLE_FRACTION` macro:
 
 ```c
 /* USABLE_FRACTION is the maximum dictionary load.
@@ -473,7 +473,7 @@ the `USABLE_FRACTION{:c}` macro:
 
 During insertion, every time the index lands on a currently occupied slot, the
 perturbation will be applied, and we will continue searching down the chain
-until we find an empty slot, either `DKIX_EMPTY{:c}` or `DKIX_DUMMY{:c}`.
+until we find an empty slot, either `DKIX_EMPTY` or `DKIX_DUMMY`.
 
 Now that we mostly understand how a dictionary works in CPython, let's look at
 our primitive again.
@@ -481,8 +481,8 @@ our primitive again.
 # Exploiting the hash table
 
 Our primitive decrements `dk_log2_index_bytes` by 1, and copies the old
-`dk_entries{:c}` array to the new position it should be in. The implementation
-of `DK_ENTRIES{:c}` is below:
+`dk_entries` array to the new position it should be in. The implementation
+of `DK_ENTRIES` is below:
 
 ```c
 static inline void* _DK_ENTRIES(PyDictKeysObject *dk) {
@@ -496,9 +496,9 @@ static inline PyDictKeyEntry* DK_ENTRIES(PyDictKeysObject *dk) {
 }
 ```
 
-However, as we saw earlier in the macro definition for `DK_SIZE{:c}`, the size
-of the hash table is dictated not just by `dk_log2_index_bytes{:c}`, but also
-`dk_log2_size{:c}`. Let's imagine we have a dictionary that can hold 0x10
+However, as we saw earlier in the macro definition for `DK_SIZE`, the size
+of the hash table is dictated not just by `dk_log2_index_bytes`, but also
+`dk_log2_size`. Let's imagine we have a dictionary that can hold 0x10
 elements, like so:
 
 ```py
@@ -542,7 +542,7 @@ Its layout in memory will be as such:
 17:00b8│ [22;1m   [22m [35m0x7f5eb754c688[39m —▸ [35m0x5557f6a5d0c8 (_PyRuntime+7208)[39m ◂— 0xffffffff[m
 ```
 
-And after we call `a.grey(){:py}`:
+And after we call `a.grey()`:
 
 ```ansi
 [22;1;32mpwndbg> [22;39mtel 0x7f5eb754c5d0 50
@@ -572,11 +572,11 @@ And after we call `a.grey(){:py}`:
 17:00b8│ [22;1m   [22m [35m0x7f5eb754c688[39m —▸ [35m0x5557f6a5d0c8 (_PyRuntime+7208)[39m ◂— 0xffffffff[m
 ```
 
-Now, during lookup, the hash of the first element in the `dk_entries{:c}` array
-will overlap with the last 8 slots in the `dk_indices{:c}` hash table. This
+Now, during lookup, the hash of the first element in the `dk_entries` array
+will overlap with the last 8 slots in the `dk_indices` hash table. This
 means that we can use the first element's hash to control some indices of the
 hash table! Since there is no check on the bounds of the index, we can use this
-to index a fake `PyDictKeyEntry{:c}` that is placed after the entries array.
+to index a fake `PyDictKeyEntry` that is placed after the entries array.
 Let's get to faking stuff!
 
 # fakeobj galore
@@ -588,8 +588,8 @@ Therefore, we should try our best to allocate our target objects in the same
 pool by keeping their sizes the same, but if it fails we can simply spray more
 same-sized objects until our desired pool is used.
 
-First off, let's make a fake `PyDictKeyEntry{:c}` that points to a fake
-bytearray. This fake bytearray will be accessible via `victim_dict[0x8]{:py}`,
+First off, let's make a fake `PyDictKeyEntry` that points to a fake
+bytearray. This fake bytearray will be accessible via `victim_dict[0x8]`,
 and we'll use it as our arbitrary write primitive. 0x8 is the first index in the
 portion of the hash table that we control; the hash value that overwrites the
 hash table should therefore be 0x00000000000000XX, where XX is
@@ -626,7 +626,7 @@ fake_stuff += pack(target_addr)
 fake_stuff += b"\x00" * (0xf0 - len(fake_stuff))
 ```
 
-This is `victim_dict{:c}` before the call to `victim_dict.grey(){:py}`:
+This is `victim_dict` before the call to `victim_dict.grey()`:
 
 ```ansi
 [22;1;32mpwndbg> [22;39mtel 0x7f12139746f0 50
@@ -700,7 +700,7 @@ And this is after the call:
 ```
 
 Now, when we try to index 0x8, it will use 0x24 as the index for the
-`dk_entries{:c}` array, which is where our fake entry is at:
+`dk_entries` array, which is where our fake entry is at:
 
 ```ansi
 [22;1;32mpwndbg> [22;39mtel 0x7f1213974718+0x24*0x18 10
@@ -715,7 +715,7 @@ Now, when we try to index 0x8, it will use 0x24 as the index for the
 08:0040│ [22;1m   [22m [35m0x7f1213974ab8[39m —▸ [35m0x7f1213974930[39m —▸ [35m0x7f121392f410[39m ◂— 0x4b /* 'K' */[m
 ```
 
-Since we can't update `target_addr{:py}` (because a bytesobject is immutable),
+Since we can't update `target_addr` (because a bytesobject is immutable),
 we should target some struct that has all our writes in 1 contiguous segment.
 Something useful we can do is to control the elements in the backing buffer of a
 list. With this, we basically have unlimited fakeobjs. 
@@ -786,7 +786,7 @@ address of the "1" object to calculate the GOT address as 1 is a singleton and
 lives in the cpython binary, not in one of the pymalloc pools. We will place
 this fake bytearray in the list using our write primitive. Conveniently enough,
 the data for a bytes object is always stored inline with the bytes object
-itself, so our fakeobj address is always retrievable at `id(fakeobj)+0x20{:py}`.
+itself, so our fakeobj address is always retrievable at `id(fakeobj)+0x20`.
 
 > I forgot to disable reading on the /proc filesystem so some teams got libc
 > leak by reading /proc/self/maps. Fair enough :(
@@ -809,7 +809,7 @@ system = puts - 0x325e0
 
 Finally, we are ready to create the fakeobj that will give us RCE. We will
 target the vtable inside a fake type, and set the reprfunc field to system. As
-we can see from a legitimate type `PyList_Type{:c}`, the offset of reprfunc is
+we can see from a legitimate type `PyList_Type`, the offset of reprfunc is
 +88, or +0x58, from the start of the type object:
 
 ```ansi
@@ -827,7 +827,7 @@ we can see from a legitimate type `PyList_Type{:c}`, the offset of reprfunc is
 ```
 
 So we create a fake type that only fills in the refcount, the type
-(`PyType_Type{:py}`), and reprfunc, which is system.
+(`PyType_Type`), and reprfunc, which is system.
 
 ```py
 faker_stuff = pack(0x100)
@@ -839,7 +839,7 @@ fake_type_addr = id(faker_stuff)+0x20
 ```
 
 Then, we will use a fake object to reference this fake type, and on calling
-`repr(fakeobj){:py}` we should get our shell. Since the object itself is the
+`repr(fakeobj)` we should get our shell. Since the object itself is the
 first parameter passed to reprfunc, we must put the /bin/sh string in the
 refcount of the object (but because refcount is volatile we need to check in gdb
 how much to decrement it by). Empirically, we only need to decrement it by 1.
@@ -859,7 +859,7 @@ Accordingly:
 ```
 
 Lastly, we will put this fakeobj in the list we created earlier, using our write
-primitive. Then we can access the fakeobj via `fakeobj_prim[1]{:py}` and trigger
+primitive. Then we can access the fakeobj via `fakeobj_prim[1]` and trigger
 the reprfunc.
 
 ```py

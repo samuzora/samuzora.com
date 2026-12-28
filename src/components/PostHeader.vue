@@ -8,11 +8,11 @@ const props = defineProps(["post", "remarkPluginFrontmatter"]);
   </div>
   <div>
     <div class="flex gap-3">
-      <div>
+      <div class="shrink-0">
         <img class="rounded-xl aspect-square w-14 border border-[--secondary-bg]" src="/assets/samuzora.webp"
           alt="author" />
       </div>
-      <div class="flex flex-col justify-around">
+      <div class="flex flex-col justify-between">
         <div>
           samuzora
         </div>

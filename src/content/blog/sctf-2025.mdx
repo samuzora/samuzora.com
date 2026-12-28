@@ -30,9 +30,9 @@ little late for this writeup because I was busy with a bunch of other stuff, but
 
 # Analysis
 
-In IDA, we can jump to the `definition{:c}` object in the `PyInit_mutuple{:c}` function. The object contains all the
+In IDA, we can jump to the `definition` object in the `PyInit_mutuple` function. The object contains all the
 information we need to know about this module, including the methods that it creates. In this case, there's only 1
-function that it creates, bound to `mutuple.append{:py}`. This is what it looks like in IDA:
+function that it creates, bound to `mutuple.append`. This is what it looks like in IDA:
 
 ```
 .data:0000000000004060                 public definition
@@ -50,7 +50,7 @@ function that it creates, bound to `mutuple.append{:py}`. This is what it looks 
 .data:00000000000040E0 _data           ends                    ; "append"
 ```
 
-Looking at the `append{:c}` function, it's actually quite short.
+Looking at the `append` function, it's actually quite short.
 
 ```c
 PyObject *__fastcall method_append(PyObject *self, PyObject *args)
@@ -81,11 +81,11 @@ PyObject *__fastcall method_append(PyObject *self, PyObject *args)
 }
 ```
 
-The first operation we see is `PyArg_UnpackTuple{:c}`. Taking a look at the
+The first operation we see is `PyArg_UnpackTuple`. Taking a look at the
 [documentation](https://docs.python.org/3/c-api/arg.html#c.PyArg_UnpackTuple):
 
 > `int PyArg_UnpackTuple(PyObject *args, const char *name, Py_ssize_t min,
-> Py_ssize_t max, ...){:c}`
+> Py_ssize_t max, ...)`
 >
 > A simpler form of parameter retrieval which does not use a format string to
 > specify the types of the arguments. Functions which use this method to
@@ -101,12 +101,12 @@ The first operation we see is `PyArg_UnpackTuple{:c}`. Taking a look at the
 > or contains the wrong number of elements; an exception will be set if there
 > was a failure.
 
-So `args{:c}` (which, by default, is constructed as a tuple when calling a function with arguments) should have 2
-elements. The first element should be a tuple, and is stored in `the_tuple{:c}`. The second element can be any
-`PyObject` and is stored in `to_add{:c}`.
+So `args` (which, by default, is constructed as a tuple when calling a function with arguments) should have 2
+elements. The first element should be a tuple, and is stored in `the_tuple`. The second element can be any
+`PyObject` and is stored in `to_add`.
 
-Then, the module simply increments the size of the tuple by 1, and appends the `to_add{:c}` element to the tuple's
-`ob_item{:c}` array.
+Then, the module simply increments the size of the tuple by 1, and appends the `to_add` element to the tuple's
+`ob_item` array.
 
 This is quite simple, and the vulnerability is in plain sight: we will eventually assign to the tuple's backing buffer
 out-of-bounds.
@@ -222,19 +222,19 @@ object. We can refer to this explanation in `Objects/obmalloc.c`:
 -2 | <-- Physical memory: ROM/RAM --> | | <-- Secondary storage (swap) --> |
 ```
 
-The object allocator (pymalloc) requests large pages via `mmap{:c}` to form
+The object allocator (pymalloc) requests large pages via `mmap` to form
 arenas. Each arena is then subdivided into pools of different sizes, where the
 object size of the n+1th pool is 8 bytes greater than the nth pool. Each pool is
 4kb (or the system defined page size) and there are 64 pools in an arena.
 Allocations larger than 512 bytes skip pymalloc and are directly allocated by
-the system allocator (eg. `malloc{:c}`).
+the system allocator (eg. `malloc`).
 
 In another post I'll detail each object and where it's allocated. But for this
 challenge, it's not so important so I'll skip it for now.
 
 ## Objects
 
-Every object in Python is either of type `PyObject{:c}` or `PyVarObject{:c}`.
+Every object in Python is either of type `PyObject` or `PyVarObject`.
 
 ```c title="Include/object.h"
 typedef struct _object {
@@ -249,7 +249,7 @@ typedef struct {
 } PyVarObject;
 ```
 
-The only difference is that `PyVarObject{:c}` has an additional field indicating
+The only difference is that `PyVarObject` has an additional field indicating
 the size of the _variable_ length object. This header is used in all Python
 objects, and following this header are the member fields of the object.
 
@@ -341,10 +341,10 @@ tp_reserved (Python 3) */
 };
 ```
 
-Every class object is an instance of `PyTypeObject{:c}`. Let's look at one
+Every class object is an instance of `PyTypeObject`. Let's look at one
 example, integers (or `PyLong_Type`).
 
-### `PyLong_Type{:c}`
+### `PyLong_Type`
 
 ```c title="Objects/longobject.c"
 PyTypeObject PyLong_Type = {
@@ -391,15 +391,15 @@ PyTypeObject PyLong_Type = {
 };
 ```
 
-When we call `int(){:c}` to create an integer, `PyLong_Type->tp_new{:c}` is
+When we call `int()` to create an integer, `PyLong_Type->tp_new` is
 called. However, it doesn't seem like this method is called if we create an
 integer natively. It is interesting to investigate this, and I'll leave it for
 future study.
 
 We also notice the following behaviour: for integers in the range \[-5, 256\],
 they are not allocated in the current `pymalloc` region that we're using for
-object allocations. Instead, they're pre-initialized in `pycore_init_types{:c}`,
-where the call to `_PyLong_Init{:c}` is made.
+object allocations. Instead, they're pre-initialized in `pycore_init_types`,
+where the call to `_PyLong_Init` is made.
 
 ```c title="Objects/longobject.h"
 #if NSMALLNEGINTS + NSMALLPOSINTS > 0
@@ -421,7 +421,7 @@ where the call to `_PyLong_Init{:c}` is made.
 ```
 
 Pointers to these small integers are stored in the global
-`PyInterpreterState{:c}` (which is also allocated on the `pymalloc{:c}` heap).
+`PyInterpreterState` (which is also allocated on the `pymalloc` heap).
 
 ```c title="Include/internal/pycore_interp.h"
 #define _PY_NSMALLPOSINTS           257
@@ -481,15 +481,15 @@ We can also observe the following:
 ```
 
 In the same environment, we create 2 more variables `c` and `d`. `c` is pointing
-to the same address as `a`, while `d` creates a new `PyLongObject{:c}` right
+to the same address as `a`, while `d` creates a new `PyLongObject` right
 after `b`. That's because the integer instantiation code knows that we need a
 small int, and directly returns the pre-initialized small int. For bigger ints,
 we have no choice but to create a new int.
 
 Now, let's take a look at what's actually stored in memory!
 
-This is the implementation of `PyLongObject{:c}`. Interestingly, it's defined as
-a `PyVarObject{:c}`.
+This is the implementation of `PyLongObject`. Interestingly, it's defined as
+a `PyVarObject`.
 
 ```c
 /* Long integer representation.
@@ -531,9 +531,9 @@ Let's take a look at the integers we allocated earlier.
 ```
 
 The `SHIFT` value defined on 64-bit is 30 (on 32-bit, it's 15). For `a =
-1{:py}`, `ob_size == 1{:c}` so there is no special math going on, we just take
-the value in the first 4 bytes of the `PyLongObject{:c}`'s data. For `b =
-0xdeadbeef{:py}`, `ob_size == 2{:c}`:
+1`, `ob_size == 1` so there is no special math going on, we just take
+the value in the first 4 bytes of the `PyLongObject`'s data. For `b =
+0xdeadbeef`, `ob_size == 2`:
 
 ```py
 >>> hex(0x31eadbeef & 0b111111111111111111111111111111)
@@ -554,12 +554,12 @@ How about negative numbers?
 03:0018│  [35m0x7ffff7e53258[39m ◂— 0xfdfdfdfd00000001
 ```
 
-Ah, so for negative numbers, the `ob_size{:c}` field is set to a negative value.
+Ah, so for negative numbers, the `ob_size` field is set to a negative value.
 
-It's good to note that booleans are also implemented using `PyLongObject{:c}`,
-with the `ob_type{:c}` field set to `PyBool_Type{:c}` instead of
-`PyLong_Type{:c}`. In fact, `PyBool_Type{:c}` is a subclass of `PyLong_Type{:c}`
-as we can see here - its `tp_base{:c}` member is set to `PyLong_Type{:c}`.
+It's good to note that booleans are also implemented using `PyLongObject`,
+with the `ob_type` field set to `PyBool_Type` instead of
+`PyLong_Type`. In fact, `PyBool_Type` is a subclass of `PyLong_Type`
+as we can see here - its `tp_base` member is set to `PyLong_Type`.
 
 ```c title="Objects/boolobject.c" {32}
 PyTypeObject PyBool_Type = {
@@ -574,9 +574,9 @@ PyTypeObject PyBool_Type = {
 
 Another object that would be interesting for us is the list object.
 
-### `PyList_Type{:c}`
+### `PyList_Type`
 
-Unlike `PyLongObject{:c}`, there are no pre-initialized `PyListObject{:c}`. This
+Unlike `PyLongObject`, there are no pre-initialized `PyListObject`. This
 is because a list is mutable and hence we need to allocate a new one for each
 variable, even if it's just the empty list.
 
@@ -595,11 +595,11 @@ variable, even if it's just the empty list.
 '0x7ffff7782aa0'
 ```
 
-Although the `PyListObject{:c}` is defined as a `PyVarObject{:c}`, it actually
-has an `ob_size{:c}` value of 0. The backing buffer of the list is allocated
+Although the `PyListObject` is defined as a `PyVarObject`, it actually
+has an `ob_size` value of 0. The backing buffer of the list is allocated
 elsewhere on the heap, so that it's easier to grow or shrink the buffer as
-needed. The `PyListObject{:c}` has a `ob_basicsize{:c}` of 0x28 and
-`ob_itemsize{:c}` of 0x0.
+needed. The `PyListObject` has a `ob_basicsize` of 0x28 and
+`ob_itemsize` of 0x0.
 
 ```ansi title="a = [1, 2, 3]"
 [1m[32mpwndbg> [0mtel 0x7ffff777e320
@@ -610,8 +610,8 @@ needed. The `PyListObject{:c}` has a `ob_basicsize{:c}` of 0x28 and
 04:0020│  [35m0x7ffff777e340[39m ◂— 8
 ```
 
-The reason why it's defined as a `PyVarObject{:c}` is so that we can abuse the
-`ob_size{:c}` member again, this time to define the length of the list. 
+The reason why it's defined as a `PyVarObject` is so that we can abuse the
+`ob_size` member again, this time to define the length of the list. 
 
 ```c title="Include/cpython/listobject.h"
 typedef struct {
@@ -634,19 +634,19 @@ typedef struct {
 } PyListObject;
 ```
 
-`allocated{:c}` stores the maximum capacity of the backing buffer.
+`allocated` stores the maximum capacity of the backing buffer.
 
 In another post I'll detail the expanding and shrinking algorithms of the list.
 Let's move on to tuples!
 
-### `PyTuple_Type{:c}`
+### `PyTuple_Type`
 
 As opposed to lists, tuples are immutable, so we can share instances. In fact,
 the memory management system of tuples is quite different from regular objects.
 This is because it's so ubiquitous throughout the codebase, being used to pass
 arguments to functions and so on. Therefore, specifically for tuples, there's a
-global `free_list` variable that stores up to `PyTuple_MAXFREELIST{:c}` unused
-tuple objects that are size `PyTuple_MAXSAVESIZE{:c}` and smaller.
+global `free_list` variable that stores up to `PyTuple_MAXFREELIST` unused
+tuple objects that are size `PyTuple_MAXSAVESIZE` and smaller.
 
 ```c title="Objects/tupleobject.c"
 /* Speed optimization to avoid frequent malloc/free of small tuples */
@@ -671,12 +671,12 @@ tuple free list, and when an allocation of the same size is requested, a tuple
 is returned from the free list in a LIFO manner.
 
 Note that the empty tuple is actually not explicitly pre-allocated. Checking the
-implementation of `PyTuple_New{:c}` and `tuple_alloc{:c}`, there is special
+implementation of `PyTuple_New` and `tuple_alloc`, there is special
 handling logic for the empty tuple, which means that it is possible for a tuple
 of size 0 to be allocated during runtime (which itself implies that there is a
 point during runtime when the empty tuple was unallocated).
 However, once the empty tuple is allocated it is never freed, which
-`PyTuple_New{:c}` takes care of by increasing its refcount by 1.
+`PyTuple_New` takes care of by increasing its refcount by 1.
 
 ```c
 #if PyTuple_MAXSAVESIZE > 0
@@ -689,8 +689,8 @@ However, once the empty tuple is allocated it is never freed, which
 ``` 
 
 By the time we (the user) can execute instructions, the empty tuple is already
-allocated; it seems to be allocated outside of the current `pymalloc{:c}`
-region, in the same region as the `small_ints{:c}`.
+allocated; it seems to be allocated outside of the current `pymalloc`
+region, in the same region as the `small_ints`.
 
 ```py
 >>> a = ()
@@ -724,16 +724,16 @@ typedef struct {
 05:0028│  [35m0x7ffff7b0f068[39m —▸ [35m0x7ffff7e1f970[39m /* 3 */
 ```
 
-This time, unlike integer and list, tuple actually uses `ob_size{:c}` in the
-proper way. `tp_basicsize{:c}` is 0x18 and `tp_itemsize{:c}` is 0x8. During
+This time, unlike integer and list, tuple actually uses `ob_size` in the
+proper way. `tp_basicsize` is 0x18 and `tp_itemsize` is 0x8. During
 initialization of the tuple, pointers to each element is stored contiguously in
-the `ob_item{:c}` array.
+the `ob_item` array.
 
 
 Another object worth looking into is the string. In this case, because string is actually pretty complicated due to
 encodings and stuff, let's look at bytestrings instead.
 
-### `PyBytes_Type{:c}`
+### `PyBytes_Type`
 
 Bytestrings are immutable too, which means we can share instances of bytestrings. The initialization function for
 bytestrings does exactly that:
@@ -812,11 +812,11 @@ typedef struct {
 } PyBytesObject;
 ```
 
-`PyBytesObject{:c}` is a variable sized object that has `tp_basicsize{:c}` of 0x21 and `tp_itemsize{:c}` of 0x1.
+`PyBytesObject` is a variable sized object that has `tp_basicsize` of 0x21 and `tp_itemsize` of 0x1.
 Again, since it's immutable, the empty bytestring exists as a singleton. The actual contents of the bytestring are
 placed at +0x20 from the start of the object.
 
-The `ob_shash{:c}` member is a cached hash of the contents of the bytestring. This ensures that comparison operations
+The `ob_shash` member is a cached hash of the contents of the bytestring. This ensures that comparison operations
 are more efficient, since we can just compare the hash instead of comparing the entire string, and we don't need to
 recalculate the hash every time we want to do a comparison.
 
@@ -896,7 +896,7 @@ error:
 
 This function can only be called if the bytestring has exactly 1 reference. If so, it saves some time and space by not
 reallocating a new object for the requested size, but instead updating the size of the old bytestring. This shortcut is
-quite dangerous, because we're exposing ourselves to a kind of "UAF" over here! The `Py_REFCNT(v) != 1{:c}` check is the
+quite dangerous, because we're exposing ourselves to a kind of "UAF" over here! The `Py_REFCNT(v) != 1` check is the
 only guard preventing exploits on this UAF.
 
 # Exploit
@@ -936,10 +936,10 @@ system = libc_base + 0x52290
 
 ## Forging our `fakeobj`
 
-A great target for our fake object is the `ob_type{:c}` pointer. It has a lot of function pointers that we can target to
+A great target for our fake object is the `ob_type` pointer. It has a lot of function pointers that we can target to
 get our RCE. Honestly, it doesn't really matter which function we overwrite, as long as the function passes in a pointer
 to something we control as the first argument, which is most of them (the first argument is almost always the `PyObject
-*{:c}` itself). I can't remember why but I chose to overwrite another vtable, the `tp_as_mapping{:c}` member. This
+*` itself). I can't remember why but I chose to overwrite another vtable, the `tp_as_mapping` member. This
 member points to a vtable that looks like this:
 
 ```c title="Objects/tupleobject.c"
@@ -951,7 +951,7 @@ static PyMappingMethods tuple_as_mapping = {
 ```
 
 As the names suggest, the 2nd pointer in this vtable is called when we index the victim obj. If we can overwrite or fake
-this, then we can set it to `system{:c}` and win!
+this, then we can set it to `system` and win!
 
 The only issue is that we don't actually have arb write over the heap. Instead, we can only place object pointers on the
 heap. To write arbitrary data to the heap, we can use a bytestring, but we won't have direct pointers to the fake
@@ -1015,9 +1015,10 @@ to the fake object.
 payload_3 = bytes([i for i in ((fake_obj >> j * 8) & 0xff for j in range(8))])
 ```
 
-Now, we can take advantage of the primitive to get RCE, by overwriting the victim tuple's type to list, and its backing
-buffer to the fake backing buffer. Note that the `refcount{:c}`, `length{:c}`, and `capacity{:c}` members aren't
-actually the values 0x2 and 0x10; they are just the addresses of these values.
+Now, we can take advantage of the primitive to get RCE, by overwriting the
+victim tuple's type to list, and its backing buffer to the fake backing buffer.
+Note that the `refcount`, `length`, and `capacity` members aren't actually the
+values 0x2 and 0x10; they are just the addresses of these values.
 
 ```py
 append(attacker, 0x1)

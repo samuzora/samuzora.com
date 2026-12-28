@@ -191,8 +191,8 @@ int main(){
 ```
 
 Each "some_thing" is a node in a doubly-linked list, and contains, in addition
-to the next and prev pointers, a randomly-generated integer `session_id{:c}` and
-the length of the `challenge{:c}` field, followed by the `challenge{:c}` field
+to the next and prev pointers, a randomly-generated integer `session_id` and
+the length of the `challenge` field, followed by the `challenge` field
 itself.
 
 ```c 
@@ -233,12 +233,12 @@ void create(){
 ```
 
 We can specify an input length of up to 0x400, but the malloc size is still
-constant at 0x120, the size of the `some_thing{:c}` struct, and the challenge
+constant at 0x120, the size of the `some_thing` struct, and the challenge
 field has a constant size of 0x100. It's important to note that the length of
-copy into the struct is calculated by `strlen{:c}`, so we cannot put any null
+copy into the struct is calculated by `strlen`, so we cannot put any null
 bytes in our overflow, which will be quite troublesome later on.
 
-In the sign function, we interface with the `crypto{:c}` vtable that was
+In the sign function, we interface with the `crypto` vtable that was
 pre-initialized. The functions in the vtable don't do much, so it's immediately
 obvious that this function will be used for RCE by controlling the fields in the
 vtable.
@@ -268,7 +268,7 @@ void sign(){
 }
 ```
 
-In addition, after a `some_thing{:c}` is signed, it is removed from the
+In addition, after a `some_thing` is signed, it is removed from the
 linked list and freed. We can allocate up to 10 nodes at a time.
 
 ## Write primitive
@@ -277,16 +277,16 @@ Unlike libc's ptmalloc, chunks in jemalloc don't hold metadata. Instead, metadat
 is stored in a header section of an arena. The heap overflow thus isn't as
 useful as it would be in ptmalloc.
 
-So, the heap overflow can only be used to attack an allocated `some_thing{:c}`.
+So, the heap overflow can only be used to attack an allocated `some_thing`.
 Most useful to attack is the next/prev pointers. With this, we can do the usual
-unlink attack, which will write prev to `next->prev{:c}` and next to
-`prev->next{:c}`. Because of the nature of this write, our desired write value
+unlink attack, which will write prev to `next->prev` and next to
+`prev->next`. Because of the nature of this write, our desired write value
 must also be a writable region. 
 
 ## PIE/Heap leak
 
 To do the above, we need to get a heap leak first. We can do so by using the
-overflow to overwrite the `challenge_len{:c}` of a `some_thing{:c}`, allowing an
+overflow to overwrite the `challenge_len` of a `some_thing`, allowing an
 OOB read past the victim object.
 
 We first allocate 3 objects adjacent to each other, free attacker, and allocate
@@ -383,13 +383,13 @@ void sign(){
 }
 ```
 
-If we consider that the unlink occurs in `sign{:c}`, then naturally the only 2
-valid choices are `destroy_sig{:c}` and `allocate_sig{:c}`, as these will be the
+If we consider that the unlink occurs in `sign`, then naturally the only 2
+valid choices are `destroy_sig` and `allocate_sig`, as these will be the
 next 2 function pointers to be referenced. However, it'd be useful for us to be
-able to overwrite `sign{:c}` as well, as it contains many arguments that we can
-partially control. We can overwrite `sign{:c}` later, right now our goal is to
-avoid crashing by calling it, so we will set `allocate_sig{:c}` to a simple ret
-gadget, and `destroy_sig{:c}` to the create function.
+able to overwrite `sign` as well, as it contains many arguments that we can
+partially control. We can overwrite `sign` later, right now our goal is to
+avoid crashing by calling it, so we will set `allocate_sig` to a simple ret
+gadget, and `destroy_sig` to the create function.
 
 ```py
 # memory layout:
@@ -437,8 +437,8 @@ attacker = create(len(payload), payload)
 ```
 
 At this point, the victim object looks like this, and on unlinking it, it will
-write `next{:c}` (address of our fake vtable) to `prev->next{:c}` (crypto
-vtable). After calling `destroy_sig{:c}`, we will re-allocate victim and then
+write `next` (address of our fake vtable) to `prev->next` (crypto
+vtable). After calling `destroy_sig`, we will re-allocate victim and then
 return to the main function cleanly.
 
 ```ansi
@@ -463,8 +463,8 @@ return to the main function cleanly.
 ## Libc leak and RCE
 
 As of now, forgebefore is unallocated, so we can re-allocate it to insert the
-fake pointer for `sign{:c}`. We have PIE leak, so a good function to set it to
-is the binary's printf. The first argument passed to `sign{:c}` is the crypto
+fake pointer for `sign`. We have PIE leak, so a good function to set it to
+is the binary's printf. The first argument passed to `sign` is the crypto
 vtable itself, so we can easily control the format string passed to printf and
 get our libc leak.
 
@@ -477,7 +477,7 @@ forge_before = create(len(payload), payload)
 # leak -> attacker -> forge_before
 ```
 
-Lastly, we can do the same thing as above, setting `sign{:c}` to system instead,
+Lastly, we can do the same thing as above, setting `sign` to system instead,
 and placing the /bin/sh string at the start of crypto. This will pop us a shell!
 
 ```ansi
@@ -729,7 +729,7 @@ typedef struct snab_t {
 } snab_t;
 ```
 
-Importantly, we see the `snab_t{:c}` struct. The struct holds the metadata for
+Importantly, we see the `snab_t` struct. The struct holds the metadata for
 a snab. The chunks of a snab are stored in the next page following the metadata.
 Let's look at how the allocation logic works.
 
@@ -849,7 +849,7 @@ size_t snab_chunk_idx_get(snab_t *snab, void *chunk) {
 }
 ```
 
-`snalloc{:c}` is the function we can interface with. It determines the
+`snalloc` is the function we can interface with. It determines the
 appropriate snab order for a request, based on the macro logic defined in the
 header file. The correspondence is as follows:
 
@@ -871,19 +871,19 @@ This is the flow of allocating a chunk:
 **get_snab_from_order**
 
 Return the linked list of snabs for the requested order. If it doesn't yet
-exist, create the first snab via `snab_alloc{:c}`. A snab is guaranteed to be
-page-aligned; if not, as per `posix_memalign{:c}`, the remainder chunk will be
+exist, create the first snab via `snab_alloc`. A snab is guaranteed to be
+page-aligned; if not, as per `posix_memalign`, the remainder chunk will be
 split accordingly into a free chunk and the service chunk. The function is not
-expected to return NULL, but it can happen if `posix_memalign{:c}` fails to
+expected to return NULL, but it can happen if `posix_memalign` fails to
 allocate a snab, in which case the program will crash in
-`snab_free_chunk_get{:c}`.
+`snab_free_chunk_get`.
 
 **snab_free_chunk_get**
 
 Return the first free chunk in the linked list of snabs. Starts from the head
 and checks its bitmap, returning the index of the first bit that is set to 0. If
 not found, recurses down the linked list, creating new snabs if necessary (the
-parent snab must have `SNAB_EXTEND{:c}` set and the number of snabs allocated
+parent snab must have `SNAB_EXTEND` set and the number of snabs allocated
 globally via this path must not be more than 0x10. If no chunk is available for
 this order, the next order will be used, up to order 3.
 
@@ -987,14 +987,14 @@ void check_snab(snab_t *snab) {
 
 Given a chunk address, the allocator attempts to find the snab it belongs to. It
 uses a magic value that depends on the randomness of the heap base to identify a
-`snab_t{:c}`, which is secure based on the assumption that an attacker will not
+`snab_t`, which is secure based on the assumption that an attacker will not
 know this base without another primitive.
 
 After finding the snab, the allocator first checks if the identified metadata is
 further than the maximum allowed (the order-3 snab will have its metadata
-further up away from a chunk, so it is used in `snab_min{:c}`).
+further up away from a chunk, so it is used in `snab_min`).
 
-In `_snfree{:c}`, the allocator gets ready to free the chunk and possibly the
+In `_snfree`, the allocator gets ready to free the chunk and possibly the
 snab if conditions are correct. It first gets the index of the victim chunk, and
 ensures this index is no larger than 63. Next, if the current snab is part of a
 linked list, it checks the prev and next pointers to ensure that the list is not
@@ -1021,7 +1021,7 @@ and do some nasty things from there.
 Note that the libc version is 2.42, where some changes were made to how tcache
 works. [This article](https://www.deep-kondah.com/glibc-heap-internals/) goes
 more in-depth into the changes made to tcache. Of concern to us is the new size
-of `tcache_perthread_struct{:c}`, which has increased to 0x300, and the new
+of `tcache_perthread_struct`, which has increased to 0x300, and the new
 range of tcache sizes (basically any size 0x400000 can go into tcache now).
 Also, the struct is no longer allocated on heap setup, as we notice that
 allocating a slab won't create the struct, but allocating a regular chunk will.
@@ -1232,7 +1232,7 @@ It looks legit, so free should have no problem freeing this fake chunk. In order
 to trigger the ptmalloc free, we must free the snalloc chunk that lies exactly
 1 page below this metadata, which corresponds to index 0 in our fake snab. In
 our real snab, that's at index 0x20. After freeing it, the snalloc allocator
-will see that its bitmap is empty and it has the `SNAB_AUTO{:c}` flag set, which
+will see that its bitmap is empty and it has the `SNAB_AUTO` flag set, which
 triggers the ptmalloc free and causes the top chunk to coalesce into it.
 
 ```ansi
@@ -1248,10 +1248,10 @@ triggers the ptmalloc free and causes the top chunk to coalesce into it.
 
 At this point, we have a partially freed snab (let's call it snab 1). If we were
 to allocate a new snab, the new snab's metadata would overlap with
-`snalloc[0x10]{:c}`, a snalloc chunk belonging to snab 1. Let's call it snab 2.
+`snalloc[0x10]`, a snalloc chunk belonging to snab 1. Let's call it snab 2.
 
 This primitive will be quite useful, as we can now control the order and bitmap
-of snab 2 by editing `snalloc[0x10]{:c}`. When allocating a snalloc chunk, the
+of snab 2 by editing `snalloc[0x10]`. When allocating a snalloc chunk, the
 logic used is as follows:
 
 ```c
@@ -1266,15 +1266,15 @@ allocate a new snalloc chunk at. This gives us OOB write (without any leaks)
 over the heap region that lies after snab 2.
 
 Now that we have a powerful write primitive, we want to target the libc. Without
-any leaks, the only way we can target the libc is by placing the `main_arena{:c}`
-pointer of an unsorted chunk somewhere useful, such as the `next{:c}` pointer of
+any leaks, the only way we can target the libc is by placing the `main_arena`
+pointer of an unsorted chunk somewhere useful, such as the `next` pointer of
 a snab. Note that there aren't any checks on the validity of a snab on
 allocation, only on freeing, so we don't need to worry much about trying to
 forge a fake snab in libc.
 
 One way to achieve this primitive is by getting an unsorted chunk to consolidate
 past a snab, then use ptmalloc to align the remainder chunk with our snab's
-`next{:c}` pointer. To do this, we need to trigger a backwards consolidate.
+`next` pointer. To do this, we need to trigger a backwards consolidate.
 
 ## Pivoting to libc
 
@@ -1570,7 +1570,7 @@ snedit(0x24, payload)
 ```
 
 The area we chose also has the bitmap set to 0, so the very first chunk we
-snalloc will fall directly on `_IO_2_1_stdout_->_IO_write_ptr{:c}`.
+snalloc will fall directly on `_IO_2_1_stdout_->_IO_write_ptr`.
 
 ```ansi
 [22;1;32mpwndbg> [22;39mp *(snab_t *)0x555555580000
@@ -1600,12 +1600,12 @@ snalloc will fall directly on `_IO_2_1_stdout_->_IO_write_ptr{:c}`.
 ```
 
 
-The reason why we choose to write directly to `_IO_write_ptr{:c}` is because
+The reason why we choose to write directly to `_IO_write_ptr` is because
 that's the only pointer we need to set - the rest are already appropriately set.
 And we can only afford to partially overwrite this pointer, to prevent the
 program from crashing when it tries to print the leak. For our leak, we will
-increase the value of `_IO_write_ptr{:c}` by 0x1000, which will print out
-everything between `_IO_write_base{:c}` and `_IO_write_ptr{:c}`, granting us our
+increase the value of `_IO_write_ptr` by 0x1000, which will print out
+everything between `_IO_write_base` and `_IO_write_ptr`, granting us our
 libc leak.
 
 ```ansi
@@ -1638,7 +1638,7 @@ libc leak.
 ## House of Apple
 
 With our libc leak, we are finally ready to get RCE! We first reposition the
-fake snab to somewhere before `_IO_2_1_stderr_{:c}`, ensuring that our chunks
+fake snab to somewhere before `_IO_2_1_stderr_`, ensuring that our chunks
 will align properly with what we want to write. It is important that the fake
 snab location we choose contains 0x0 for the bitmap, because without that we
 can't easily control the allocation address. It's likely that the fake snab
@@ -1647,7 +1647,7 @@ will increase by 0x40 each time. However, the write size is still 0xc0 as it is
 not determined by the snab order.
 
 After looking for such a place to fake a snab, we might find one at
-`_IO_2_1_stderr_-0x1240{:c}`. We can allocate the padding chunks accordingly and
+`_IO_2_1_stderr_-0x1240`. We can allocate the padding chunks accordingly and
 obtain a 2-part write over the file via 2 size-0xc0 snalloc chunks. With this,
 we can write the modified House of Apple payload to trigger on printing to
 stderr, getting a shell!

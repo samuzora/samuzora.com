@@ -106,7 +106,7 @@ void remove() {
 }
 ```
 
-In `remove(){:c}`, the track is freed and removed from the vector of tracks, but
+In `remove()`, the track is freed and removed from the vector of tracks, but
 current_track is not cleared. This is our first instance of UAF, and immediately
 we can already get our heap and libc leak via status:
 
@@ -211,7 +211,7 @@ void unlink_track(Track *victim) {
 
 Here, we see that there are no checks done on unlink. Usually a safe
 implementation of unlink would check that `cur->next->prev == cur &&
-cur->prev->next == cur{:c}` before unlinking. Since the check is not performed,
+cur->prev->next == cur` before unlinking. Since the check is not performed,
 in our fake track, we can set prev and next to point to arbitrary locations, and
 when the unlink occurs, the value of next will be written to prev+0x10, and the
 value of prev will be written to next+0x18. An easy target for this would be the
@@ -538,7 +538,7 @@ int main() {
 }
 ```
 
-The program expects input in the form `\xc0cmd<args{:c}`. The way packets are
+The program expects input in the form `\xc0cmd<args`. The way packets are
 parsed is quite interesting. Firstly, we see that the stack is initialized as a
 struct, which is usually done to preserve ordering of stack variables. If no
 struct is used, then the compiler is free to re-order the stack as it fancies.
@@ -554,7 +554,7 @@ struct {
 ```
 
 A buffer of size PKT_SIZE (which is defined as 0x1000) is used to read the
-user's input. The pointer to this buffer is also stored in `stack.temp{:c}`.
+user's input. The pointer to this buffer is also stored in `stack.temp`.
 This is done so that the program can pass the pointer to temp to strsep. strsep
 will then find the next instance of the @ character and update temp to point to
 the string after @, which is the args string.
@@ -576,8 +576,8 @@ void do_stuff(struct roomba_req *req) {
 
 HELLO lets us allocate a buffer of arbitrary size, and memcpys the specified
 size into the buffer. With the WHOAMI action to print the contents of the
-buffer, this is an obvious out-of-bounds read. Since `req->args{:c}` is set to
-`stack.temp{:c}`, it is pointing to somewhere in the `stack.pkt{:c}` buffer, so
+buffer, this is an obvious out-of-bounds read. Since `req->args` is set to
+`stack.temp`, it is pointing to somewhere in the `stack.pkt` buffer, so
 we can leak stuff from the stack.
 
 Well, not everything from the stack. Since WHOAMI prints a string, we are
@@ -594,7 +594,7 @@ read(0, stack.pkt, PKT_SIZE);
 strsep(&stack.temp, "@");
 ```
 
-In our stack, what comes right after `stack.pkt{:c}` is `stack.req`, which is a
+In our stack, what comes right after `stack.pkt` is `stack.req`, which is a
 heap pointer. Since read does not add a null terminator, if our input is able to
 fill the entire buffer, then this heap pointer will be part of our string,
 allowing us to print it out in WHOAMI. This heap pointer is guaranteed to have a
@@ -611,7 +611,7 @@ modify the input string, replacing the delimiter with a null byte. While the
 heap is affected by ASLR, we can keep growing the heap until our desired
 delimited byte is in the heap pointer's address. What will happen is that an
 address, such as `0x555555554050` will be turned into `0x555555550050`, a
-reduction of 0x4000. This makes the `stack.req{:c}` pointer point to somewhere
+reduction of 0x4000. This makes the `stack.req` pointer point to somewhere
 above in the heap. And this pointer is subsequently freed in the below code.
 
 ```c
@@ -636,21 +636,21 @@ Secondly, we need to know how much we need to spray to get to the next
 to get to the next 0x4000 and trigger the strsep overwrite. This can be easily
 done via our heap leak that we got earlier.
 
-Lastly, we need to be able to reallocate `stack.req{:c}` at a location of
+Lastly, we need to be able to reallocate `stack.req` at a location of
 choice, so that our growing heap will actually cause the pointer to decrease by
-0x4000. Because `stack.req{:c}` is the first chunk to be allocated and the last
+0x4000. Because `stack.req` is the first chunk to be allocated and the last
 chunk to be freed, it will always be allocated at the same location due to the
 LIFO nature of the tcache. However, we can simply omit the `\xc0` magic byte to
-skip the code path that frees `stack.req{:c}`, allowing us to reclaim the next
-available 0x20 chunk for `stack.req{:c}`.
+skip the code path that frees `stack.req`, allowing us to reclaim the next
+available 0x20 chunk for `stack.req`.
 
 ## Overlapping chunks
 
 With the arbitrary free, we can forge fake chunks at where the modified heap
 pointer would be pointing to. In this fake chunk, we can set its size such that
 it encapsulates everything from +0x0000 to +0x4000 and even beyond, eventually
-reaching the chunks that are allocated and freed for `stack.req{:c}` and
-`stack.req->cmd{:c}` (which is allocated in the strdup). To reach these chunks,
+reaching the chunks that are allocated and freed for `stack.req` and
+`stack.req->cmd` (which is allocated in the strdup). To reach these chunks,
 we simply need to allocate a very big name that consumes a huge portion of the
 fake (now in unsorted) chunk.
 

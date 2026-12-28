@@ -51,6 +51,26 @@ const { Content, headings, remarkPluginFrontmatter } = await render(post);
           <div class="pb-10">
             <PostHeader client:load post={post} remarkPluginFrontmatter={remarkPluginFrontmatter} />
           </div>
+          <div class="flex justify-between pb-6 gap-4">
+            {prevPost ? (
+            <a class="shrink-1 min-w-0 max-w-40 text-xs lg:text-base p-3 border border-[--secondary-bg] rounded-lg flex items-center" href={"/posts/" + prevPost.id}>
+                <i class="pr-2 fa-regular fa-angle-left"></i>
+                <div class="shrink-1 truncate">
+                  {prevPost.data.title}
+                </div>
+              </a>
+            ) : <div></div>
+            }
+            {nextPost ? (
+            <a class="shrink-1 min-w-0 max-w-40 text-xs lg:text-base p-3 border border-[--secondary-bg] rounded-lg flex items-center" href={"/posts/" + nextPost.id}>
+              <div class="shrink-1 truncate">
+                {nextPost.data.title}
+              </div>
+              <i class="pl-2 fa-regular fa-angle-right"></i>
+            </a>
+            ) : <div></div>
+            }
+          </div>
           {
             // ToC for xs to md - appears between PostHeader and body
             headings.length > 0 &&
@@ -66,22 +86,26 @@ const { Content, headings, remarkPluginFrontmatter } = await render(post);
               </div>
             </details>
           }
-          <div class="markdown-body">
+          <div class="markdown-body text-sm lg:text-base">
             <Content />
           </div>
 
-          <div class="flex justify-between mt-6 py-6 border-t border-[--secondary-bg]">
+          <div class="flex justify-between pt-6 gap-4">
             {prevPost ? (
-            <a class="p-3 border border-[--secondary-bg] rounded-lg" href={"/posts/" + prevPost.id}>
-                <i class="fa-regular fa-angle-left"></i>
-                {prevPost.data.title}
+            <a class="shrink-1 min-w-0 max-w-40 text-xs lg:text-base p-3 border border-[--secondary-bg] rounded-lg flex items-center" href={"/posts/" + prevPost.id}>
+                <i class="pr-2 fa-regular fa-angle-left"></i>
+                <div class="shrink-1 truncate">
+                  {prevPost.data.title}
+                </div>
               </a>
             ) : <div></div>
             }
             {nextPost ? (
-            <a class="p-3 border border-[--secondary-bg] rounded-lg" href={"/posts/" + nextPost.id}>
-              {nextPost.data.title}
-              <i class="fa-regular fa-angle-right"></i>
+            <a class="shrink-1 min-w-0 max-w-40 text-xs lg:text-base p-3 border border-[--secondary-bg] rounded-lg flex items-center" href={"/posts/" + nextPost.id}>
+              <div class="shrink-1 truncate">
+                {nextPost.data.title}
+              </div>
+              <i class="pl-2 fa-regular fa-angle-right"></i>
             </a>
             ) : <div></div>
             }
